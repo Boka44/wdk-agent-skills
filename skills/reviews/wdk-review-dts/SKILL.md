@@ -1,6 +1,6 @@
 ---
 name: wdk-review-dts
-description: Review and maintain WDK .d.ts type definitions (manual updates, exports, internal exclusion, interface/abstract declarations, no build:types).
+description: Review and maintain WDK .d.ts type definitions (hand edits preferred, exports, internal exclusion, interface/abstract declarations).
 user-invocable: true
 argument-hint: "[project types/ directory or root]"
 ---
@@ -21,15 +21,15 @@ Group findings by file. After all files are reviewed, provide a summary with tot
 
 ## Type Definition Conventions
 
-### TD1. Update `.d.ts` manually after API changes — do not run `npm run build:types`
+### TD1. Prefer hand-editing `.d.ts` files over regenerating them
 
-After modifying public JSDoc, **do not** run `npm run build:types` (`tsc`). Instead, hand-edit the affected `.d.ts` files so they reflect the JSDoc/type changes, and commit the updated type files alongside the source changes. Only touch the declarations that actually changed.
+After changing public JSDoc, hand-edit the affected `.d.ts` files and commit them with the source, touching only the declarations that changed; `npm run build:types` rewrites unrelated declarations. This is recommended, not required: don't flag a module whose release build generates its declarations.
 
 ---
 
 ### TD2. Update `types/index.d.ts` when adding new public types
 
-Every new `@typedef` that's part of the public API must appear in `types/index.d.ts`. Add the corresponding declaration manually.
+Every new `@typedef` that's part of the public API must appear in `types/index.d.ts`. Add the corresponding declaration, unless the release build generates it.
 
 ---
 
@@ -82,15 +82,15 @@ JSDoc `@abstract` classes must be declared as `abstract class` in `.d.ts`.
 
 ---
 
-### TD9. Update `.d.ts` manually after addressing review changes
+### TD9. Update `.d.ts` files after addressing review changes
 
-After resolving review feedback that touches JSDoc or type annotations, hand-edit the affected `.d.ts` files (do not run `npm run build:types`) and include the updated declarations in the follow-up commit.
+After resolving review feedback that touches JSDoc or type annotations, update the affected `.d.ts` files, preferably by hand, and commit them with the follow-up unless the release build generates them.
 
 ---
 
 ## Review Workflow
 
-1. **Never regenerate** — do not run `npm run build:types` (`tsc`). Hand-edit the affected `.d.ts` files so they reflect the JSDoc/type changes, touching only the declarations that actually changed, and commit them alongside the source changes.
+1. **Declarations updated** — the affected `.d.ts` files reflect the JSDoc/type changes and, unless the release build generates them, are committed with the source; hand edits that touch only the changed declarations are preferred over regenerating.
 2. **Public API exported** — every new public `@typedef` appears in `types/index.d.ts`; every component of the public API, including every component its definitions reference transitively, is exported from `index.js`; parent-module types are re-exported from child modules; and every error class declared in the `@throws` of the public API, own or from another WDK package, is exported from both `index.js` and `types/`.
 3. **Internal types excluded** — types for internal modules (not part of the public API, e.g., prefixed with `_` or inside `src/internal/`) must never appear in the public `types/` folder; mark them `@internal` and never write declarations for them; no public or protected definition references an internal component.
 4. **Interface / abstract declarations** — confirm `@interface` classes are declared as `interface` (not `class`) and `@abstract` classes as `abstract class` in the `.d.ts`.

@@ -205,7 +205,7 @@ beforeEach(() => {
 
 ### R9. Only mock external dependencies
 
-Only mock methods that interact with external services (network, I/O, blockchain nodes). Pure functions, static utility methods, and local computations must use their real implementations. The one exception is a dummy class standing in for an interface or abstract class (see Mock setup pattern).
+Only mock methods that interact with external services (network, I/O, blockchain nodes). Pure functions, static utility methods, and local computations must use their real implementations. The one exception is a test double for an interface or abstract class: a plain dummy class, not a factory returning jest-mock object literals, whose methods may be jest mock functions when a test asserts how the SUT calls them.
 
 **Violation:** mocking `TronWeb.address.toHex`, `decodeSparkAddress`, or `ethers.parseEther` — these are pure functions.
 
@@ -232,7 +232,7 @@ Every new public method added in a PR must have corresponding unit tests. Flag a
 
 When a method accepts optional parameters (`limit`, `offset`, `direction`, `confirmationTarget`, etc.), there must be test cases covering those variants. Edge cases like null returns and boundary values must also be covered.
 
-Coverage stops at the documented contract. Do not test inputs the method's contract disallows or that the parameter types already exclude (e.g., `null` where the parameter is typed as a string) — the no-defensive-programming rule applies to tests too. Flag such tests for removal. Inputs whose rejection IS part of the documented contract (a `@throws` condition, e.g. an empty or blank string where the doc says it throws) still require tests — only inputs excluded by the parameter types or disallowed by the contract are off-limits. An inherited `@throws` whose condition the implementation can never trigger must not exist: flag the tag for removal instead of asking for a test.
+Coverage stops at the documented contract. Do not test inputs the method's contract disallows or that the parameter types already exclude (e.g., `null` where the parameter is typed as a string) — the code doesn't guard against them, so the tests don't either. Flag such tests for removal. Inputs whose rejection IS part of the documented contract (a `@throws` condition, e.g. an empty or blank string where the doc says it throws) still require tests — only inputs excluded by the parameter types or disallowed by the contract are off-limits. An inherited `@throws` whose condition the implementation can never trigger must not exist: flag the tag for removal instead of asking for a test. Tests that pass a combination of individually valid arguments that the contract rejects, such as two mutually exclusive options both set, and assert the declared error stay, even when a union type excludes the combination.
 
 **Violation:**
 ```javascript
@@ -271,7 +271,7 @@ const SEED = 'cook voyage document eight skate token alien guide drink uncle ter
 ## Test Structure Conventions
 
 ### Lifecycle hooks
-- `beforeAll` — expensive shared setup only (heavy initialization). Integration test infrastructure, such as a local node, starts from the jest setup script instead (see Integration Test Conventions).
+- `beforeAll` — expensive shared setup only (heavy initialization). Integration test infrastructure, such as a local node, starts from the jest setup script instead.
 - `beforeEach` — per-test state (account creation, blockchain state reset, mock configuration).
 - `afterEach` — cleanup (`dispose`, `clearMocks` if needed).
 - `afterAll` — teardown of what `beforeAll` set up.
@@ -296,7 +296,7 @@ test('should return balance', async () => {
 })
 ```
 
-Wiring a mock into the module factory, e.g., a constructor or `create` that returns the object holding the mock functions, is not stubbing and belongs at the top level, as above. Return values of the mock functions themselves are stubs: configure them in tests or shared hooks.
+Wiring a mock into the module factory, e.g., a constructor or `create` that returns the object holding the mock functions, is not stubbing and belongs at the top level. Return values of the mock functions themselves are stubs: configure them in tests or shared hooks.
 
 Do not save and restore globally mocked functions (e.g., `global.fetch`) in unit tests — the real implementation is never used, so `afterEach` teardown that restores it is dead code.
 

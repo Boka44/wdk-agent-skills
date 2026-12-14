@@ -57,11 +57,11 @@ This table is a snapshot — the `errors.js` files of the latest release are aut
 
 ### E1. Only throw errors declared in the super-class `@throws` (or their sub-classes)
 
-A method may throw only the errors listed in the `@throws` tags of its definition in the super-class, or errors whose class extends one of them. Throwing anything else — a generic `Error`, a `TypeError`, a raw error from an external library, or a `WdkError` the super-class doesn't declare — is a **critical** LSP violation. The same applies to the method's own `@throws` tags: an implementation must never declare an error that is not in the super-class contract. The only errors exempt from this rule are `NotImplementedError` and `AssertionError`, which signal bugs in our implementation, not contract errors; external errors that cannot occur by construction, left to propagate untouched instead of being handled; and a constructor's `ValueError` for its configuration, described below.
+A method may throw only the errors listed in the `@throws` tags of its definition in the super-class, or errors whose class extends one of them. Throwing anything else — a generic `Error`, a `TypeError`, a raw error from an external library, or a `WdkError` the super-class doesn't declare — is a **critical** LSP violation. The same applies to the method's own `@throws` tags: an implementation must never declare an error that is not in the super-class contract. The only errors exempt from this rule are `NotImplementedError` and `AssertionError`, which signal bugs in our implementation, not contract errors; external errors that cannot occur by construction, left to propagate untouched instead of being handled; and a constructor's `ValueError` for its configuration.
 
 Apart from those external errors, every error the public API throws extends `WdkError`. A module may define its own error classes, but doesn't have to. In a method that overrides or implements a super-class definition, a module's error must extend one of the errors that definition declares: a method whose contract declares `SwidgeError` may throw a `FooExecutionError extends SwidgeError`, but not a `FooExecutionError extends WdkError`. A method the module adds, with no inherited contract, may throw any fitting error that extends `WdkError`, from WDK or the module's own, and declares each one in its own `@throws`.
 
-A constructor may throw `ValueError` for missing or invalid configuration, even when the parent constructor declares no `@throws`, and declares it with `@throws`. It never checks at runtime what its parameters' declared types already guarantee. It keeps the parent's overloads, including an optional `[config]`, and its `@param` description names the required fields.
+A constructor may throw `ValueError` for missing or invalid configuration, even when the parent constructor declares no `@throws`, and declares it with `@throws`. It never checks at runtime what its parameters' declared types already guarantee. A combination of individually valid fields that the contract rejects, such as two mutually exclusive options both set, is checked and throws `ValueError`, even when a union type excludes it. It keeps the parent's overloads, including an optional `[config]`, and its `@param` description names the required fields.
 
 **Violation** (`WalletAccountEvm.sendTransaction` in wdk-wallet-evm — `IWalletAccount.sendTransaction` declares no `@throws {Error}`):
 ```javascript
@@ -117,7 +117,7 @@ Translate selectively: match on the error's class or code and re-throw what you 
 
 A revert maps to the operation error the method declares: `TransactionError` or `TransferError` for wallet methods (e.g., `TransferError` for `transfer` and `quoteTransfer`), or the protocol's own error (`SwapError`, `BridgeError`, …) for protocol methods. Set its `reason` from the matching `<Name>ErrorReason` enum, or a descriptive `UPPER_SNAKE_CASE` string when no value fits.
 
-The translation examples in these rules are illustrative: they assume the errors they match are the only ones the call can raise in that module. For a real call the set depends on the dependency and the network or protocol, so derive it as above.
+The translation examples in these rules are illustrative: they assume the errors they match are the only ones the call can raise in that module. For a real call the set depends on the dependency and the network or protocol, so derive it from the dependency's code and documentation.
 
 **Violation:**
 ```javascript
@@ -228,7 +228,7 @@ Also flag the inverse inconsistency: an error the body can throw (directly or by
 
 An error may be excluded only when the condition that triggers it cannot arise in the implementation. Replacing a declared error with a different outcome — returning `0`, `0n`, `null`, `false`, an empty array, or silently ignoring the condition — changes the method's behavior and violates LSP, even if it looks like a purely semantic change. This is a **critical** violation. The same holds for a lookup that finds nothing: it throws the error its contract declares (e.g., `NoSuchElementError`), never returns `null` or `undefined` in its place, unless its inherited contract returns `null` for that case.
 
-Fee caps follow the same rule. A fee cap (e.g., `swapMaxFee`) is optional for the caller, who may or may not give one at construction. But if the contract declares `MaximumFeeExceededError` for a method, every implementation must throw it when a cap was given and the costs exceed it; ignoring the cap changes the method's behavior. When no cap is given the condition can't arise, so document in the method's `@throws` that the error is thrown only when a fee cap is set.
+Fee caps are covered too. A fee cap (e.g., `swapMaxFee`) is optional for the caller, who may or may not give one at construction. But if the contract declares `MaximumFeeExceededError` for a method, every implementation must throw it when a cap was given and the costs exceed it; ignoring the cap changes the method's behavior. When no cap is given the condition can't arise, so document in the method's `@throws` that the error is thrown only when a fee cap is set.
 
 **Violation** (`getTokenBalance` declares `@throws {ValueError} If the token's address is not valid.`):
 ```javascript
@@ -269,7 +269,7 @@ These are special errors that are not part of any method's contract. `NotImpleme
 - methods of `@interface` classes, which always throw it;
 - `@abstract` methods of abstract classes, which have no default implementation and must be overridden by sub-classes.
 
-A concrete class must never throw `NotImplementedError`: every abstract/interface method must be overridden with a real implementation. If an implementation cannot support an operation, it may throw `UnsupportedOperationError` **only** when the super-class declares it for that method; otherwise the operation must be implemented.
+A concrete class must never throw `NotImplementedError`: it implements every method of each interface it `@implements` and overrides every method it inherits that throws `NotImplementedError`, with a real implementation. If an implementation cannot support an operation, it may throw `UnsupportedOperationError` **only** when the super-class declares it for that method; otherwise the operation must be implemented.
 
 **Violation:**
 ```javascript

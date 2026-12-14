@@ -172,7 +172,7 @@ Narrow the `body` field to the types it actually accepts.
 
 ### C005: Avoid defensive programming
 
-Defensive programming means checking that a method's pre-conditions hold before proceeding. WDK treats the **types of a method's arguments** as its only pre-conditions, and you should always assume those are correct — the `.d.ts` declarations together with the consumer's type checker already report type errors. Runtime null/type guards on already-typed parameters are redundant; do not write them. Checks for conditions the method's contract declares in `@throws` (e.g., an invalid address) are part of its behavior, not pre-conditions, and are required.
+Defensive programming means checking that a method's pre-conditions hold before proceeding. WDK treats the **types of a method's arguments** as its only pre-conditions, and you should always assume those are correct — the `.d.ts` declarations together with the consumer's type checker already report type errors. Runtime null/type guards on already-typed parameters are redundant; do not write them. Checks for conditions the method's contract declares in `@throws` (e.g., an invalid address) are part of its behavior, not pre-conditions, and are required. A combination of individually valid arguments, such as two mutually exclusive options both set, is not a type guard even when a union type excludes it: check it and throw the error the contract declares for invalid arguments, or the closest declared error when none fits.
 
 #### Example
 

@@ -406,7 +406,7 @@ Document errors with `@throws`, stating the condition each one is thrown under. 
 
 An error that carries a `reason` (e.g., `TransactionError`) covers one condition, the operation failing, and its `reason` tells the cases apart: one tag such as `@throws {TransactionError} If the transaction fails with an error.` is correct. Don't split it per reason.
 
-This rule applies to the tags a module writes itself. A tag copied from the parent on an override keeps the parent's wording, even when it names more than one trigger, such as `@throws {DisposalError} If the wallet manager or the given signer has been disposed.` Don't flag it. If the override can throw it for only some of those triggers, narrow the wording to them.
+This rule applies to the tags a module writes itself. A tag copied from the parent on an override keeps the parent's wording, even when it names more than one trigger, such as `@throws {DisposalError} If the wallet manager or the given signer has been disposed.` Don't flag it. If the override can throw it for only some of those triggers, narrow the wording to them. A copied `MaximumFeeExceededError` tag still says the error is thrown only when a fee cap is set.
 
 ```javascript
 @throws {NoSuchElementError} If no signer exists with that name or the signer doesn't support derivation.   // wrong — merged
@@ -527,7 +527,7 @@ If a `@typedef` import is no longer referenced in the file, remove it. Same for 
 
 ### R25. Use named `@typedef` for inline object types in `@type` annotations
 
-When a class property's `@type` uses an inline object type with multiple properties, extract it into a top-level `@typedef`. This mirrors the rule for structured return types but applies to `@type` on class members.
+When a class property's `@type` uses an inline object type with multiple properties, extract it into a top-level `@typedef`. Structured return types get a `@typedef` the same way.
 
 **Violation:**
 ```javascript
@@ -598,7 +598,7 @@ When a method has `@overload` JSDoc, each overload's `@param` name should reflec
 
 Document distinct construction/usage modes as separate `@overload` blocks in the first place — never a single union-typed parameter (`{string | Uint8Array | ISigner} seedOrSigner`), even when the implementation is shared. Keep each overload's `@throws` specific to that overload: drop discriminator clauses ("...and index is a number") already implied by its signature.
 
-Each `@overload` block is a separate comment, followed by a blank line. The no-blank-line-before-declaration rule applies only to the last block, directly above the implementation.
+Each `@overload` block is a separate comment, followed by a blank line. Only the last block sits directly above the implementation, with no blank line between them.
 
 ---
 
