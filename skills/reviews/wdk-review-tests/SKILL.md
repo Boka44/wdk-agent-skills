@@ -9,13 +9,18 @@ argument-hint: "[file or directory path to test files]"
 
 Review the test files at the provided path (or the current project's test directory if none given). Apply all rules below.
 
-For each violation found, report:
-1. **Rule violated** (e.g., R1, R2, etc.)
-2. **File and line**
-3. **The offending code**
-4. **Suggested fix** with corrected code
+Rules are **Required** or **Style**.
 
-Group findings by file. After all files are reviewed, provide a summary with total violation counts per rule.
+- **Required:** R1, R5, R10, R11, and the integration rule that the main flow runs on a network the guide allows. Report each violation with:
+  1. **Rule violated** (e.g., R1)
+  2. **File and line**
+  3. **What goes wrong**: the effect on a caller, on a maintainer reading the docs or types, or on test reliability
+  4. **Suggested fix** with corrected code
+- **Style:** R2, R3, R4, R6, R7, R8, R9, the test data and structure conventions, and the other integration conventions. Report only one line per rule with its count, unless the user asks for the list. Style findings never fail a review.
+
+Report a finding only if you can state what goes wrong. If the only effect is that the code differs from the rule's wording, it is not a finding.
+
+Group findings by file. After all files are reviewed, give the count of Required violations per rule, then the Style counts.
 
 ---
 
@@ -54,7 +59,8 @@ If the test mocks all external dependencies, the return value is deterministic �
 - `toBeUndefined()` — it asserts a concrete value (`undefined`) and is functionally equivalent to `toBe(undefined)`.
 - `toBeInstanceOf(ErrorClass)` on a thrown error — the error's class is part of the method's contract, which callers handle. The same holds in a test of an exported error class that asserts its super-class, such as `ZerionApiError` extending `ProviderError`.
 - Absence checks on data that must not appear, such as `not.toContain(apiKey)` on an error message: there is no concrete value to compare against.
-- Range or existence checks on values from an opt-in mainnet run, which the guide allows when no fork or testnet can run the flow: live quotes can't be precomputed. Values that can be read back from the chain, such as the receipt of the sent transaction, are still asserted exactly.
+- `toBeInstanceOf` on an object that WDK Core returns, such as the protocol from `getSwidgeProtocol()`: the class is what the test checks.
+- Range or existence checks on values from a live quote, whether on an opt-in mainnet run or on a fork at the latest block, which the guide allows when no fork or testnet can run the flow: live quotes can't be precomputed. Values that can be read back from the chain, such as the receipt of the sent transaction, are still asserted exactly.
 
 ---
 
@@ -134,7 +140,7 @@ If a test file targets an internal module, one that isn't part of the public API
 
 ### R5. Assert the error class, reason, and message
 
-When testing that a method throws, assert the error's class, its `reason` when the class takes one, and its message. Bare `.toThrow()` doesn't verify the right error was thrown, and a message alone doesn't catch the wrong class or reason, which are what callers handle.
+When testing that a method throws, assert the error's class plus its `reason` when the class takes one, or plus its message when it doesn't. Asserting all three is better, but either pair is enough. Bare `.toThrow()` doesn't verify the right error was thrown, and a message alone doesn't catch the wrong class or reason, which are what callers handle.
 
 **Violation:**
 ```javascript
@@ -262,7 +268,7 @@ Violation: using `{ address: '0x...' }` when the real type defines `{ depositAdd
 In integration tests, use a distinct hardcoded external address as the transaction recipient (e.g., `to: 'TCmGCGFR8ApgtEoq2kpHUgWDCFPrktxPD2'`) instead of reusing another derived account of the wallet under test — unless the recipient's balance is itself under test.
 
 ### Seed phrases
-Use realistic BIP-39 seed phrases, not trivially repeated words:
+Use realistic BIP-39 seed phrases, not trivially repeated words. A well-known dev-chain mnemonic, such as Anvil's or Hardhat's default, is fine:
 ```javascript
 // BAD
 const SEED = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
@@ -355,7 +361,7 @@ A component that doesn't interact with external services may be replaced by a te
 2. **Mock boundaries** — only external-facing methods mocked; pure functions use real implementations.
 3. **Test isolation** — each test exercises one method and never feeds a SUT output into the method under test, and duplicate tests / subsumed assertions are removed; hooks hold only setup shared by every test in the suite, and never compute expected values with the SUT; state reset per-test (on a testnet or mainnet, tests independent without a reset).
 4. **Public components only** — no tests of internals; no access to `_`-prefixed members of the code under test, private or protected (test doubles may implement third-party hooks such as `_send`), even to check internal state such as disposal.
-5. **Errors** — every rejection asserts the error class, its `reason` when the class takes one, and its message.
+5. **Errors** — every rejection asserts the error class plus its `reason` when the class takes one, or plus its message when it doesn't.
 6. **Return-value coverage** — every relevant field on returned objects is asserted by at least one whole-object `toEqual` per code path.
 7. **Equality** — `toBe` for primitives, `toEqual` only for deep objects/arrays.
 8. **Coverage** — every new public method has tests; parameter variants and edge cases covered, but nothing beyond the documented contract.

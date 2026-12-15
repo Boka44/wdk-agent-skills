@@ -9,13 +9,18 @@ argument-hint: "[file or directory path to source files]"
 
 Review the source files at the provided path (or the current project's `src/` directory if none given). Apply all rules below.
 
-For each violation found, report:
-1. **Rule violated** (e.g., R1, R2, etc.)
-2. **File and line**
-3. **The offending code**
-4. **Suggested fix** with corrected code
+Rules are **Required** or **Style**.
 
-Group findings by file. After all files are reviewed, provide a summary with total violation counts per rule.
+- **Required:** R8 (inherited `@throws` and `@overload` blocks only), R13 (public signatures only), R16, R17 (every error a method can throw is documented, including the module's own sub-classes), R19, R23, R26, R35. Report each violation with:
+  1. **Rule violated** (e.g., R1)
+  2. **File and line**
+  3. **What goes wrong**: the effect on a caller, on a maintainer reading the docs or types, or on test reliability
+  4. **Suggested fix** with corrected code
+- **Style:** every other rule, plus R8's description wording and R17's one-tag-per-condition. Report only one line per rule with its count, unless the user asks for the list. Style findings never fail a review.
+
+Report a finding only if you can state what goes wrong. If the only effect is that the code differs from the rule's wording, it is not a finding.
+
+Group findings by file. After all files are reviewed, give the count of Required violations per rule, then the Style counts.
 
 ---
 
@@ -322,6 +327,8 @@ Define `@typedef` types as the singular element type and apply `[]` at the usage
 
 When choosing a type for a property, parameter, or return value, walk this ladder top-to-bottom and stop at the first option that fits:
 
+R13 is Required for public signatures, where callers see the type. Internal helpers may use `unknown` or `any` where no precise type exists; count those under Style.
+
 1. **A specific named `@typedef`** — preferred whenever the shape is known.
 2. **An SDK type imported via `@typedef`** — when the SDK already publishes the type for the concept.
 3. **`Record<string, unknown>`** — only when the shape is genuinely arbitrary (user-provided metadata blob).
@@ -358,7 +365,7 @@ Two refinements at the extremes of the ladder:
 
 ### R14. Use SDK types instead of redundant custom `@typedef`
 
-When the SDK provides a type for a concept, reference it directly instead of redefining a local equivalent.
+When the SDK provides a type for a concept, reference it directly instead of redefining a local equivalent. This applies to the public API; internal helpers, such as calldata builders, may define their own shapes.
 
 ```javascript
 /**
@@ -711,7 +718,7 @@ The same discipline applies to override parameters: a per-call config-override i
 
 ### R32. Descriptions state what the component is or does — nothing else
 
-No design rationale, backwards-compatibility or historical notes, meta-commentary on how to access members, restating what a tag already conveys (`@internal` means "not public API" — don't repeat it), or listing fields documented by their own `@property`/`@param` tags. Behavioral prose belongs on the methods exhibiting the behavior, not on `@typedef` declarations. Error-class descriptions say what the error represents, not when it is thrown. Never use company- or team-internal jargon (e.g., "Phase 1") anywhere in documentation: every term must make sense outside the organization.
+Design rationale that explains a non-obvious behavior is fine. No review history or process notes ("the first review asked…", "rule C005"), backwards-compatibility or historical notes, meta-commentary on how to access members, restating what a tag already conveys (`@internal` means "not public API" — don't repeat it), or listing fields documented by their own `@property`/`@param` tags. Behavioral prose belongs on the methods exhibiting the behavior, not on `@typedef` declarations. Error-class descriptions say what the error represents, not when it is thrown. Never use company- or team-internal jargon (e.g., "Phase 1") anywhere in documentation: every term must make sense outside the organization.
 
 **Violation:**
 ```javascript
@@ -733,7 +740,7 @@ No design rationale, backwards-compatibility or historical notes, meta-commentar
 
 ### R33. Flexible input types for numerics and chain identifiers
 
-User-facing numeric inputs (amounts, fees, limits) must accept `number | bigint`, and blockchain chain identifiers must accept both string and numeric forms, so callers can pass any valid representation. This applies to inputs only — outputs keep the exact runtime type. It also applies only to the module's public methods and options: a client for a provider's REST API sends amounts and chain ids in the form the API defines, such as decimal strings, so don't flag those.
+User-facing numeric inputs (amounts, fees, limits) must accept `number | bigint`, and blockchain chain identifiers must accept both string and numeric forms, so callers can pass any valid representation. This applies to inputs only — outputs keep the exact runtime type. Durations, retry counts and percentages aren't covered: `number` is enough for them. It also applies only to the module's public methods and options: a client for a provider's REST API sends amounts and chain ids in the form the API defines, such as decimal strings, so don't flag those.
 
 **Violation:**
 ```javascript

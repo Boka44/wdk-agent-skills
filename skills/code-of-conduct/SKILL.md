@@ -8,7 +8,7 @@ description: Code of conduct that contributors — including AI coding assistant
 Binding rules every contributor — human or AI coding assistant — MUST follow when writing, modifying, or reviewing code for any Wallet Development Kit (WDK) module (wallets, protocols, core).
 
 - **When writing or changing WDK code**, comply with every applicable rule before you consider the work done.
-- **When reviewing WDK code**, flag each violation, cite its rule ID, and propose a concrete fix.
+- **When reviewing WDK code**, flag each violation, cite its rule ID, and propose a concrete fix. A rule that a `wdk-review-*` skill also covers takes that skill's Required or Style class and its exemptions, and C004 binds public signatures only.
 
 The rules are repository-agnostic. No WDK module is a "golden reference" — apply every rule to every module equally. If existing code conflicts with a rule, the code is the candidate for change, not the rule.
 
@@ -269,7 +269,7 @@ describe('WalletAccountTron', () => {
 
 ### T003: Always test against real values, not properties
 
-Always assert and compare outputs against **concrete, real expected values**, instead of properties or patterns that merely *should* apply to them. A pattern/shape check passes for any value of the right form — even a wrong one — so it does not prove correctness. A thrown error's class, asserted with `toBeInstanceOf`, counts as a real value, and so does an exported error class's super-class. Absence checks on data that must not appear, and range checks on values from an opt-in mainnet run, are exempt.
+Always assert and compare outputs against **concrete, real expected values**, instead of properties or patterns that merely *should* apply to them. A pattern/shape check passes for any value of the right form — even a wrong one — so it does not prove correctness. A thrown error's class, asserted with `toBeInstanceOf`, counts as a real value, and so does an exported error class's super-class. Absence checks on data that must not appear, range or existence checks on live-quote values (an opt-in mainnet run or a fork at the latest block), and `toBeInstanceOf` on an object WDK Core returns, are exempt.
 
 #### Example
 
@@ -374,6 +374,6 @@ Before considering any WDK code change complete, confirm:
 **Testing**
 - [ ] Tests follow Arrange → Act → Assert
 - [ ] Only public components are tested — no suites for `_`-prefixed (private or protected) members
-- [ ] Assertions compare against real expected values, not patterns or properties (absence checks and opt-in mainnet values exempt)
+- [ ] Assertions compare against real expected values, not patterns or properties (absence checks, live-quote values and Core-returned classes exempt)
 - [ ] Jest mock functions defined at the top level, stubbed per test or in a hook every test in the suite shares, and asserted with exact arguments where they can be determined, once per code path
 - [ ] All external-service dependencies are mocked in unit tests

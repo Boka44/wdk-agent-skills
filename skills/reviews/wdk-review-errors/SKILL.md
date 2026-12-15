@@ -9,13 +9,18 @@ argument-hint: "[file or directory path to source files]"
 
 Review the source files at the provided path (or the current project's `src/` directory if none given). Apply all rules below.
 
-For each violation found, report:
-1. **Rule violated** (e.g., E1, E2, etc.)
-2. **File and line**
-3. **The offending code**
-4. **Suggested fix** with corrected code
+Rules are **Required** or **Style**.
 
-Group findings by file. Report each site once, under its most severe rule, and list any other rules it breaks. After all files are reviewed, provide a summary with total violation counts per rule.
+- **Required:** E1, E2, E4, E5, E6, E7, E8. Report each violation with:
+  1. **Rule violated** (e.g., E1)
+  2. **File and line**
+  3. **What goes wrong**: the effect on a caller, on a maintainer reading the docs or types, or on test reliability
+  4. **Suggested fix** with corrected code
+- **Style:** E3, and a missing `cause` on a translated error. Report only one line per rule with its count, unless the user asks for the list. Style findings never fail a review.
+
+Report a finding only if you can state what goes wrong. If the only effect is that the code differs from the rule's wording, it is not a finding.
+
+Group findings by file. Report each site once, under its most severe rule, and list any other rules it breaks. After all files are reviewed, give the count of Required violations per rule, then the Style counts.
 
 ---
 
@@ -115,7 +120,7 @@ When translating, pass the original error as `cause` if the error class accepts 
 
 For every call outside this module, check which errors it can throw and decide which can actually occur in this implementation. That includes SDKs, RPC clients, `ethers` and `fetch`, and the host account and any other WDK package. Errors already in the method's contract pass through unchanged. Translate every other error that can occur into an error from the method's contract; for a host-account call, that includes a raw revert error and a WDK error the method doesn't declare. Never let an external failure that can occur escape unmapped. Which failures can occur (network failure, auth failure, revert, insufficient funds, invalid input rejected by the library, …) depends on the dependency and on the network or protocol behind it: derive them for each call from the dependency's code and documentation, never from a fixed list.
 
-Translate selectively: match on the error's class or code and re-throw what you didn't match. The re-throw exists only to surface our own bugs: in production, execution never reaches it. A blanket `catch` that converts every error into one declared error also converts bugs into contract errors and hides them. The exception is the `catch` around a call that may broadcast a transaction, such as `sendTransaction` or a bundler submission: an error that doesn't prove the transaction was never broadcast is reported as an unknown outcome that a caller can tell apart from a failure by the error's class or `reason`, such as a `ProviderError` with reason `'BROADCAST_OUTCOME_UNKNOWN'`, and carries the transactions sent so far, because treating it as a failure invites a retry that pays twice. Don't flag that `catch`. Flag it when it reports an error it can't prove was raised before the broadcast as a failure.
+Translate selectively: match on the error's class or code and re-throw what you didn't match. The re-throw exists only to surface our own bugs: in production, execution never reaches it. A blanket `catch` that converts every error into one declared error also converts bugs into contract errors and hides them. The exception is the `catch` around a call that may broadcast a transaction, such as `sendTransaction` or a bundler submission: an error that doesn't prove the transaction was never broadcast is reported as an unknown outcome that a caller can tell apart from a failure by the error's class or `reason`, such as a `ProviderError` with reason `'BROADCAST_OUTCOME_UNKNOWN'`, and carries the transactions sent so far, because treating it as a failure invites a retry that pays twice. Don't flag that `catch`. Any documented way to tell the outcomes apart satisfies this, such as a `submissionUnknown` field on the module's error, as long as the inherited `swap` and `bridge` keep it reachable through `cause`. A `catch` that rethrows an error as the same declared class with the original as `cause` is a pass-through, not a blanket conversion. Flag it when it reports an error it can't prove was raised before the broadcast as a failure.
 
 A revert maps to the operation error the method declares: `TransactionError` or `TransferError` for wallet methods (e.g., `TransferError` for `transfer` and `quoteTransfer`), or the protocol's own error (`SwapError`, `BridgeError`, …) for protocol methods. Set its `reason` from the matching `<Name>ErrorReason` enum, or a descriptive `UPPER_SNAKE_CASE` string when no value fits.
 
@@ -230,7 +235,7 @@ Also flag the inverse inconsistency: an error the body can throw (directly or by
 
 An error may be excluded only when the condition that triggers it cannot arise in the implementation. Replacing a declared error with a different outcome — returning `0`, `0n`, `null`, `false`, an empty array, or silently ignoring the condition — changes the method's behavior and violates LSP, even if it looks like a purely semantic change. This is a **critical** violation. The same holds for a lookup that finds nothing: it throws the error its contract declares (e.g., `NoSuchElementError`), never returns `null` or `undefined` in its place, unless its inherited contract returns `null` for that case.
 
-A quote is not an execution. When a quote can't simulate the transaction yet, such as a swap before its approval is on chain, it may fall back to the provider's estimate, as long as the result marks the figure as an estimate (for example `networkFeeComplete: false`) and its documentation says so. That doesn't replace a declared error.
+A quote is not an execution. When a quote can't simulate the transaction yet, such as a swap before its approval is on chain, it may fall back to the provider's estimate, as long as the result marks the figure as an estimate (for example `networkFeeComplete: false`) and its documentation says so. That doesn't replace a declared error. A quote may also skip a check that only matters at execution, such as `minAmountOut`, if its documentation says so. A wrapper that adds the transactions sent so far to an error and rethrows it doesn't change the outcome either.
 
 Fee caps are covered too. A fee cap (e.g., `swapMaxFee`) is optional for the caller, who may or may not give one at construction. But if the contract declares `MaximumFeeExceededError` for a method, every implementation must throw it when a cap was given and the costs exceed it; ignoring the cap changes the method's behavior. When no cap is given the condition can't arise, so document in the method's `@throws` that the error is thrown only when a fee cap is set.
 
@@ -303,7 +308,7 @@ Generally we don't need assertion errors: question every new one.
 
 1. **Resolve contracts** — for each public method, locate its definition in its nearest super-class (the nearest ancestor that defines it, following `extends` before `@implements`), in whatever package defines it, and collect that definition's `@throws` tags. For a method no super-class defines, its own `@throws` tags are the contract.
 2. **Thrown errors** — every `throw` in the method body (and every error propagating from internal helpers it calls) is a declared error or a sub-class of one; no generic `Error`, built-in, or undeclared `WdkError`, other than `NotImplementedError`, `AssertionError`, a constructor's `ValueError` for its configuration, and the final re-throw of a selective `catch`. When translating, `reason` is set where the error takes one, and `cause` where the error accepts one.
-3. **External dependencies** — for each external call, list what it can throw; every error that can occur is translated into a declared error with selective matching, `reason` (where the error takes one), and `cause` (where the error accepts one); errors that cannot occur by construction are not handled, and reach only the final re-throw. The exception is the `catch` around a call that may broadcast a transaction, as E2 describes.
+3. **External dependencies** — for each external call, list what it can throw; every error that can occur is translated into a declared error with selective matching, `reason` (where the error takes one), and `cause` (where the error accepts one; a missing `cause` is Style); errors that cannot occur by construction are not handled, and reach only the final re-throw (E3, Style). The exception is the `catch` around a call that may broadcast a transaction, as E2 describes.
 4. **No type guards** — no runtime check of what a parameter's declared type already guarantees, apart from the cases listed under the constructor rule.
 5. **Own `@throws`** — the method's `@throws` is a subset of the super-class contract or the module's own sub-classes of it (plus `ValueError` on a constructor that validates its configuration) and lists exactly the contract errors the body can actually throw: none missing, and none it can never throw.
 6. **Behavior preservation** — no declared error condition is replaced by a sentinel return value or silently ignored.

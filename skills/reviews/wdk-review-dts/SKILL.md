@@ -9,13 +9,18 @@ argument-hint: "[project types/ directory or root]"
 
 You are reviewing the `.d.ts` type definitions of a WDK module. Apply the rules below. The rules are repository-agnostic — no WDK module is a "golden reference"; apply every rule to every module equally, and if existing declarations conflict with a rule, the declaration is the candidate for change, not the rule.
 
-For each violation found, report:
-1. **Rule violated** (e.g., TD1, TD2, etc.)
-2. **File and line**
-3. **The offending code**
-4. **Suggested fix** with corrected code
+Rules are **Required** or **Style**.
 
-Group findings by file. After all files are reviewed, provide a summary with total violation counts per rule.
+- **Required:** TD2, TD3, TD4, TD5, TD6 (declarations reachable through the package's `exports`), TD7, TD8. Report each violation with:
+  1. **Rule violated** (e.g., TD1)
+  2. **File and line**
+  3. **What goes wrong**: the effect on a caller, on a maintainer reading the docs or types, or on test reliability
+  4. **Suggested fix** with corrected code
+- **Style:** TD1, TD9. Report only one line per rule with its count, unless the user asks for the list. Style findings never fail a review.
+
+Report a finding only if you can state what goes wrong. If the only effect is that the code differs from the rule's wording, it is not a finding.
+
+Group findings by file. After all files are reviewed, give the count of Required violations per rule, then the Style counts.
 
 ---
 
@@ -59,7 +64,7 @@ Every error class declared in the `@throws` tags of the module's public API must
 
 ### TD6. Exclude internal types from `types/` folder
 
-Types for internal modules — modules that aren't part of the public API, such as those prefixed with `_` or inside `src/internal/` — must not appear in the public `types/` folder. Mark them `@internal` in JSDoc and never write declarations for them.
+Types for internal modules — modules that aren't part of the public API, such as those prefixed with `_` or inside `src/internal/` — must not appear in the public `types/` folder. Flag only declarations that a caller can reach through the package's `exports`; a declaration file nothing exports is dead weight, not a leak, so count it under Style. Mark them `@internal` in JSDoc and never write declarations for them.
 
 A component that the public API references is part of the public API, so it can't be internal. If a public or protected definition references an internal component, flag it: either make the component public (move it out of `src/internal/`, drop its `_` prefix), document it, and export it, or stop referencing it from the public API.
 
@@ -92,6 +97,6 @@ After resolving review feedback that touches JSDoc or type annotations, update t
 
 1. **Declarations updated** — the affected `.d.ts` files reflect the JSDoc/type changes and, unless the release build generates them, are committed with the source; hand edits that touch only the changed declarations are preferred over regenerating.
 2. **Public API exported** — every new public `@typedef` appears in `types/index.d.ts`; every component of the public API, including every component its definitions reference transitively, is exported from `index.js`; parent-module types are re-exported from child modules; and every error class declared in the `@throws` of the public API, own or from another WDK package, is exported from both `index.js` and `types/`.
-3. **Internal types excluded** — types for internal modules (not part of the public API, e.g., prefixed with `_` or inside `src/internal/`) must never appear in the public `types/` folder; mark them `@internal` and never write declarations for them; no public or protected definition references an internal component.
+3. **Internal types excluded** — types for internal modules (not part of the public API, e.g., prefixed with `_` or inside `src/internal/`) must never appear in the public `types/` folder where a caller can reach them through `exports` (unreachable declaration files count under Style); mark them `@internal` and never write declarations for them; no public or protected definition references an internal component.
 4. **Interface / abstract declarations** — confirm `@interface` classes are declared as `interface` (not `class`) and `@abstract` classes as `abstract class` in the `.d.ts`.
 5. **Diff and audit** — diff the `types/` folder against its previous state and review every edit for correctness; treat every removed declaration as a possible public-API regression until you have confirmed the removal is intentional.
