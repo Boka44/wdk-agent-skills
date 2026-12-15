@@ -36,7 +36,7 @@ The rules are repository-agnostic. No WDK module is a "golden reference" — app
 
 ### R1. Assert concrete values, never properties or types
 
-Every assertion must compare against a known, pre-computed concrete value. Flag any assertion that checks a type, pattern, range, or mere existence.
+Every assertion must compare against a known, pre-computed concrete value. Flag any assertion that checks a type, pattern, range, or mere existence. A predicate folded into a boolean, such as `expect(items.every(isValid)).toBe(true)` or `expect(list.length > 0).toBe(true)`, is a property check too: it passes for any list the predicate accepts, including an empty one.
 
 **Violation:**
 ```javascript

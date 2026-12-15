@@ -87,6 +87,7 @@ async sendTransaction (tx) {
 /**
  * ...
  * @throws {TransactionError} If the transaction fails with an error.
+ * @throws {ProviderError} If the provider fails.
  */
 async sendTransaction (tx) {
   ...
@@ -107,6 +108,10 @@ async sendTransaction (tx) {
       })
     }
 
+    if (isError(error, 'CALL_EXCEPTION')) {   // no revert data: the RPC failed (rate limit, outage)
+      throw new ProviderError('The provider failed to simulate the transaction.', { reason: 'RPC_ERROR', cause: error })
+    }
+
     throw error   // never reached in production: only an unexpected bug reaches this
   }
 }
@@ -120,7 +125,13 @@ When translating, pass the original error as `cause` if the error class accepts 
 
 For every call outside this module, check which errors it can throw and decide which can actually occur in this implementation. That includes SDKs, RPC clients, `ethers` and `fetch`, and the host account and any other WDK package. Errors already in the method's contract pass through unchanged. Translate every other error that can occur into an error from the method's contract; for a host-account call, that includes a raw revert error and a WDK error the method doesn't declare. Never let an external failure that can occur escape unmapped. Which failures can occur (network failure, auth failure, revert, insufficient funds, invalid input rejected by the library, …) depends on the dependency and on the network or protocol behind it: derive them for each call from the dependency's code and documentation, never from a fixed list.
 
-Translate selectively: match on the error's class or code and re-throw what you didn't match. The re-throw exists only to surface our own bugs: in production, execution never reaches it. A blanket `catch` that converts every error into one declared error also converts bugs into contract errors and hides them. A `catch` whose `try` holds only the network call and the read of its response, such as `fetch` and `response.text()`, may map everything it catches to a network or timeout error: every error there is a network failure. The exception is the `catch` around a call that may broadcast a transaction, such as `sendTransaction` or a bundler submission: an error that doesn't prove the transaction was never broadcast is reported as an unknown outcome that a caller can tell apart from a failure by the error's class or `reason`, such as a `ProviderError` with reason `'BROADCAST_OUTCOME_UNKNOWN'`, and carries the transactions sent so far, because treating it as a failure invites a retry that pays twice. Don't flag that `catch`. Any documented way to tell the outcomes apart satisfies this, such as a `submissionUnknown` field on the module's error, as long as the inherited `swap` and `bridge` keep it reachable through `cause`. A `catch` that rethrows an error as the same declared class with the original as `cause` is a pass-through, not a blanket conversion. Flag it when it reports an error it can't prove was raised before the broadcast as a failure.
+Translate selectively: match on the error's class or code and re-throw what you didn't match. The re-throw exists only to surface our own bugs: in production, execution never reaches it. A blanket `catch` that converts every error into one declared error also converts bugs into contract errors and hides them. A `catch` whose `try` holds only the network call and the read of its response, such as `fetch` and `response.text()` (not `response.json()`, whose `SyntaxError` is an invalid response), may map everything it catches to a network or timeout error: every error there is a network failure. The exception is the `catch` around a call that may broadcast a transaction, such as `sendTransaction` or a bundler submission: an error that doesn't prove the transaction was never broadcast is reported as an unknown outcome that a caller can tell apart from a failure by the error's class or `reason`, such as a `ProviderError` with reason `'BROADCAST_OUTCOME_UNKNOWN'`, and carries the transactions sent so far, because treating it as a failure invites a retry that pays twice. Don't flag that `catch`. Any documented way to tell the outcomes apart satisfies this, such as a `submissionUnknown` field on the module's error, as long as the inherited `swap` and `bridge` keep it reachable through `cause`. A `catch` that rethrows an error as the same declared class with the original as `cause` is a pass-through, not a blanket conversion. Flag it when it reports an error it can't prove was raised before the broadcast as a failure.
+
+Known traps when mapping errors from common dependencies, checked on every review:
+- **ethers `CALL_EXCEPTION`:** from `eth_estimateGas` or `eth_call` it covers every JSON-RPC failure, a rate limit or an outage included. Only an error with revert data (`error.data`) is a revert; the rest is a provider failure.
+- **Failover providers** (`@tetherto/wdk-failover-provider`, a list of RPC URLs): they retry on the next provider and rethrow the last error. A refusal answered after a timed-out `eth_sendRawTransaction` doesn't prove the transaction wasn't broadcast.
+- **`fetch`:** it throws `TypeError` for network failures, and `AbortError` on timeout. A `SyntaxError` from `response.json()` is an invalid response, not a network failure.
+- **ERC-4337 bundlers:** `wdk-wallet-evm-erc-4337` maps only AA50 to `TransactionError` (`INSUFFICIENT_BALANCE`). AA21 and other validation codes arrive as raw `AbstractionKitError`s.
 
 A revert maps to the operation error the method declares: `TransactionError` or `TransferError` for wallet methods (e.g., `TransferError` for `transfer` and `quoteTransfer`), or the protocol's own error (`SwapError`, `BridgeError`, …) for protocol methods. Set its `reason` from the matching `<Name>ErrorReason` enum, or a descriptive `UPPER_SNAKE_CASE` string when no value fits.
 

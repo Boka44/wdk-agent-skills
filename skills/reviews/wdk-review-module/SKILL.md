@@ -28,7 +28,7 @@ Give every item one result, with its evidence (the command and outcome, or the f
 
 Mark each fail **critical** (callers break, funds or transactions can be lost, or the package can't be installed or run), **major** (a requirement isn't met), or **minor** (documentation or hygiene).
 
-A tool missing from your machine is a reason for not run. A defect in the module's own files or scripts on a platform it supports, such as line endings or a script that can't start on Windows, is a fail; name the platform.
+A tool missing from your machine is a reason for not run. A defect in the module's own files or scripts on a platform it supports, such as line endings or a script that can't start on Windows, is a fail; name the platform. A platform is supported when the README, `engines`, `os`, or the CI matrix names it; otherwise a failure that occurs only on your platform is a note, not a fail.
 
 Code that is still a stub, a `TODO`, or returns `undefined` where the contract returns a value is a fail ("not implemented"), not a pass or n/a. When one cause fails several items, give each its result and write "same cause as Mx" instead of repeating the fix.
 
@@ -105,4 +105,4 @@ A claim in a README is not evidence that the code does it. Do not use real funds
 - **M27. Security policy.** `SECURITY.md` says how to report a vulnerability privately.
 - **M28. Caveats.** Each caveat that applies (bundler, Bare, credentials, real funds) exists and sits next to the run commands, not only in example comments. A missing caveat is a fail.
 - **M29. Credentials.** The repository holds no real credentials. If tests or examples read `process.env`, `.env.example` lists every variable they read.
-- **M30. Example assets.** Examples in the README and `examples/` (not test fixtures) use Tether assets or neutral placeholders.
+- **M30. Example assets.** Examples in the README, `examples/` and `.env.example` defaults (not test fixtures) use Tether assets or neutral placeholders for every token they move: each side of a swap or bridge, a transfer, a deposit. A pair with only one Tether side, such as native ETH → USD₮, fails; USD₮ → XAU₮ passes. The native coin may appear only as the fee token, or in a wallet module's own transfer on a chain that has no Tether asset.
