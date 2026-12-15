@@ -124,7 +124,7 @@ Drop `@private`; keep the description and `@type`.
 
 ### R6. Private members are marked `@private`; full documentation is optional but encouraged
 
-Private methods and properties (prefixed with `_`, like protected ones) must carry at least `/** @private */`. Full documentation (description, `@param`, `@returns`, `@type`) is not required, but it is a significant readability improvement — especially for complex components — so never flag it as a violation. When a private member is documented, the block must follow every rule that applies to public ones, such as description first, dash separators, and a meaningful description on every field.
+Private methods and properties (prefixed with `_`, like protected ones) must carry at least `/** @private */`. Full documentation (description, `@param`, `@returns`, `@type`) is not required, but it is a significant readability improvement — especially for complex components — so never flag it as a violation. ES private members (`#name`) are private by the language: they need no `@private` tag. When a private member is documented, the block must follow every rule that applies to public ones, such as description first, dash separators, and a meaningful description on every field.
 
 **Violation (missing `@private`):**
 ```javascript
@@ -190,6 +190,8 @@ async _buildInitData (config) { ... }
 ### R8. Always provide full JSDoc on overridden methods
 
 Copy the parent's JSDoc on the override. Keep the superclass description and only append implementation-specific details after it (e.g., "Establishes the connection to the server. This client sends stateless REST requests, so the method resolves without opening a connection.") — never replace the original description. Make documentation more blockchain-specific when possible — add `@example`, narrow return types, clarify behavior. Drop any inherited `@throws` tag the implementation can never throw. When the parent has `@overload` blocks, copy every one of them.
+
+The parent's own sentences stay word for word; "more specific" applies to what you add after them and to the tag descriptions, such as `@returns`. Constructors aren't overrides: their descriptions may name the module ("Creates a new Zerion swidge protocol…").
 
 The example overrides `WalletManager.getAccount` from `@tetherto/wdk-wallet`. It keeps both overloads and their `@throws`, narrows the return types, and makes the `@returns` descriptions more specific than the parent's "The account.":
 
@@ -402,7 +404,7 @@ If the implementation can `return null`, the `@returns` type must explicitly inc
 
 ### R17. Use `@throws` for error conditions — one tag per distinct condition
 
-Document errors with `@throws`, stating the condition each one is thrown under. Give each distinct failure condition its own `@throws` tag — never merge conditions into one tag.
+Document errors with `@throws`, stating the condition each one is thrown under. Give each distinct failure condition its own `@throws` tag — never merge conditions into one tag. One check that fails for any of several fields, such as validating both fee caps the same way, is one condition: one tag may name the fields (`@throws {ValueError} If maxNetworkFeeBps or maxProtocolFeeBps is negative.`).
 
 An error that carries a `reason` (e.g., `TransactionError`) covers one condition, the operation failing, and its `reason` tells the cases apart: one tag such as `@throws {TransactionError} If the transaction fails with an error.` is correct. Don't split it per reason.
 
@@ -527,7 +529,7 @@ If a `@typedef` import is no longer referenced in the file, remove it. Same for 
 
 ### R25. Use named `@typedef` for inline object types in `@type` annotations
 
-When a class property's `@type` uses an inline object type with multiple properties, extract it into a top-level `@typedef`. Structured return types get a `@typedef` the same way.
+When a class property's `@type` uses an inline object type with multiple properties, extract it into a top-level `@typedef`. Structured return types get a `@typedef` the same way. In `.d.ts` files, an options bag documented with the options-bag pattern is declared as an inline object type; don't flag it.
 
 **Violation:**
 ```javascript
@@ -542,7 +544,7 @@ Define `ViemClients` as a typedef and reference it by name.
 
 Boundaries of the named-typedef rule:
 
-- Never use inline object literals anywhere — including `.d.ts` generic arguments: `extends WdkBaseAssetRegistry<{ id: string; ... }>` → `extends WdkBaseAssetRegistry<TokenAsset>`.
+- Apart from a `.d.ts` options bag, never use inline object literals anywhere — including `.d.ts` generic arguments: `extends WdkBaseAssetRegistry<{ id: string; ... }>` → `extends WdkBaseAssetRegistry<TokenAsset>`.
 - Alias primitive unions repeated across many fields: `@typedef {string | number} Blockchain`, in a block with its own description.
 - But do **not** create a typedef for a single-use options parameter. Document it inline — `@param {Object} [options] - The transaction's options.` plus dotted `@param {boolean} [options.isActivation] - ...` per property (or dotted `@property {Object} [content]` + `@property {boolean} [content.confirmed]` entries inside a typedef) — so every field still gets a description. Together, these dotted forms are the options-bag pattern: the only sanctioned use of `{Object}` as a value type.
 
@@ -663,6 +665,8 @@ This applies equally to property and parameter names — `onChainIdentifier`, no
 
 ### R31. Use `Pick<Config, ...>`, not `Partial<Config>`, when the function only needs specific fields
 
+This rule applies to signatures callers see. The JSDoc of an implementation below `@overload` blocks is hidden from callers; don't flag its parameter types.
+
 `Partial<Config>` says "any subset, including the empty object" — right for *override* parameters where the caller may supply zero or more fields. Wrong for a method that *requires* a specific subset.
 
 If a method uses three of Config's eight properties, declare exactly those three: `Pick<Config, 'a' | 'b' | 'c'>`. Documents the dependency at the type level; prevents callers from passing unrelated fields.
@@ -727,7 +731,7 @@ No design rationale, backwards-compatibility or historical notes, meta-commentar
 
 ### R33. Flexible input types for numerics and chain identifiers
 
-User-facing numeric inputs (amounts, fees, limits) must accept `number | bigint`, and blockchain chain identifiers must accept both string and numeric forms, so callers can pass any valid representation. This applies to inputs only — outputs keep the exact runtime type.
+User-facing numeric inputs (amounts, fees, limits) must accept `number | bigint`, and blockchain chain identifiers must accept both string and numeric forms, so callers can pass any valid representation. This applies to inputs only — outputs keep the exact runtime type. It also applies only to the module's public methods and options: a client for a provider's REST API sends amounts and chain ids in the form the API defines, such as decimal strings, so don't flag those.
 
 **Violation:**
 ```javascript
@@ -773,7 +777,7 @@ If methods no longer accept a type, marking the old type `@deprecated` doesn't a
 
 1. **JSDoc structure** — every block starts with a description; `{Object}` not `{object}`; no blank line before declaration.
 2. **Tag formatting** — dash separators in `@param`/`@property`; defaults in description text.
-3. **Visibility** — `@private` only on class members; private members carry `@private`, full docs optional; `@protected` has full annotation.
+3. **Visibility** — `@private` only on class members; `_`-prefixed private members carry `@private` (`#name` members don't need it), full docs optional; `@protected` has full annotation.
 4. **Inheritance** — overrides have full JSDoc; `@implements` vs `@extends`; `@abstract`/`@interface`.
 5. **Imports** — `@typedef {import(...)}` not runtime imports; short aliases not inline paths; no unused imports.
 6. **Type annotations** — canonical type syntax; precision ladder; SDK types preferred; unions for mutually exclusive options; typedef for structured returns; typedef for inline `@type` on properties; `undefined` vs `null`, and lookups that find nothing throw; `Pick<Config>` not `Partial<Config>`; flexible numeric/chain-id inputs; brackets vs `| undefined` on positional params.

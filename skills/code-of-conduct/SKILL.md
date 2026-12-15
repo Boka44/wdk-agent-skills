@@ -269,7 +269,7 @@ describe('WalletAccountTron', () => {
 
 ### T003: Always test against real values, not properties
 
-Always assert and compare outputs against **concrete, real expected values**, instead of properties or patterns that merely *should* apply to them. A pattern/shape check passes for any value of the right form — even a wrong one — so it does not prove correctness. A thrown error's class, asserted with `toBeInstanceOf`, counts as a real value.
+Always assert and compare outputs against **concrete, real expected values**, instead of properties or patterns that merely *should* apply to them. A pattern/shape check passes for any value of the right form — even a wrong one — so it does not prove correctness. A thrown error's class, asserted with `toBeInstanceOf`, counts as a real value, and so does an exported error class's super-class. Absence checks on data that must not appear, and range checks on values from an opt-in mainnet run, are exempt.
 
 #### Example
 
@@ -302,7 +302,7 @@ describe('WalletAccountTron', () => {
 
 ### T004: Define and assign jest functions at the top level, stub them in test cases
 
-When a unit test must mock one of the SUT's [depended-on components](http://xunitpatterns.com/DOC.html), **define and assign the jest mock functions at the top level** of the test suite. Because WDK uses ESM, this usually requires jest's [`unstable_mockModule`](https://jestjs.io/docs/ecmascript-modules#module-mocking-in-esm). Configure the **stubs** (return values) inside individual test cases, or in a hook when every test in the suite needs the same stub. Wiring a mock into the module factory (e.g., a mocked constructor that returns an object holding the mock functions) is not stubbing and stays at the top level. The Assert step verifies, with **exact arguments**, the calls of each mocked dependency the test exercises, except where an argument can't be determined (use `expect.any()` there) or the method takes none.
+When a unit test must mock one of the SUT's [depended-on components](http://xunitpatterns.com/DOC.html), **define and assign the jest mock functions at the top level** of the test suite. Because WDK uses ESM, this usually requires jest's [`unstable_mockModule`](https://jestjs.io/docs/ecmascript-modules#module-mocking-in-esm). Configure the **stubs** (return values) inside individual test cases, or in a hook when every test in the suite needs the same stub. Wiring a mock into the module factory (e.g., a mocked constructor that returns an object holding the mock functions) is not stubbing and stays at the top level. The Assert step verifies, with **exact arguments**, the calls of each mocked dependency the test exercises, once per code path: other tests of the same path that check a different outcome needn't repeat it, except where an argument can't be determined (use `expect.any()` there) or the method takes none.
 
 #### Example
 
@@ -374,6 +374,6 @@ Before considering any WDK code change complete, confirm:
 **Testing**
 - [ ] Tests follow Arrange → Act → Assert
 - [ ] Only public components are tested — no suites for `_`-prefixed (private or protected) members
-- [ ] Assertions compare against real expected values, not patterns or properties
-- [ ] Jest mock functions defined at the top level, stubbed per test or in a hook every test in the suite shares, and asserted with exact arguments where they can be determined
+- [ ] Assertions compare against real expected values, not patterns or properties (absence checks and opt-in mainnet values exempt)
+- [ ] Jest mock functions defined at the top level, stubbed per test or in a hook every test in the suite shares, and asserted with exact arguments where they can be determined, once per code path
 - [ ] All external-service dependencies are mocked in unit tests

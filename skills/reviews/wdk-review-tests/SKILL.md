@@ -52,13 +52,15 @@ If the test mocks all external dependencies, the return value is deterministic �
 
 **Exceptions:** do **not** flag these:
 - `toBeUndefined()` — it asserts a concrete value (`undefined`) and is functionally equivalent to `toBe(undefined)`.
-- `toBeInstanceOf(ErrorClass)` on a thrown error — the error's class is part of the method's contract, which callers handle.
+- `toBeInstanceOf(ErrorClass)` on a thrown error — the error's class is part of the method's contract, which callers handle. The same holds in a test of an exported error class that asserts its super-class, such as `ZerionApiError` extending `ProviderError`.
+- Absence checks on data that must not appear, such as `not.toContain(apiKey)` on an error message: there is no concrete value to compare against.
+- Range or existence checks on values from an opt-in mainnet run, which the guide allows when no fork or testnet can run the flow: live quotes can't be precomputed. Values that can be read back from the chain, such as the receipt of the sent transaction, are still asserted exactly.
 
 ---
 
 ### R2. Verify mock calls with exact arguments
 
-Every mocked dependency must be asserted with `toHaveBeenCalledWith` using exact expected arguments. `toHaveBeenCalled` (without arguments) is insufficient. Limit `expect.any()`, `expect.objectContaining()`, and `expect.arrayContaining()` to cases where the concrete value genuinely cannot be determined.
+Every mocked dependency must be asserted with `toHaveBeenCalledWith` using exact expected arguments. Assert each request once per code path: when one test asserts the exact request that drives a path, other tests of that path that check only a different outcome don't repeat it. `toHaveBeenCalled` (without arguments) is insufficient. Limit `expect.any()`, `expect.objectContaining()`, and `expect.arrayContaining()` to cases where the concrete value genuinely cannot be determined.
 
 **Violation:**
 ```javascript
@@ -156,7 +158,7 @@ await expect(promise).rejects.toMatchObject({
 
 ### R6. Assert all relevant return fields
 
-When a method returns an object (e.g., `{ hash, fee, status, to, value }`), assert every relevant field — not just `status`.
+When a method returns an object (e.g., `{ hash, fee, status, to, value }`), assert every relevant field — not just `status`. At least one test per code path asserts the whole object with `toEqual`; other tests of that path that target one behavior, such as one fee or one status mapping, may assert only that field.
 
 **Violation:**
 ```javascript
@@ -231,6 +233,8 @@ Every new public method added in a PR must have corresponding unit tests. Flag a
 ### R11. Cover parameter variants and edge cases
 
 When a method accepts optional parameters (`limit`, `offset`, `direction`, `confirmationTarget`, etc.), there must be test cases covering those variants. Edge cases like null returns and boundary values must also be covered.
+
+Configuration that a constructor must reject, such as a missing or invalid required field, is part of its contract: a test that passes it and asserts the `ValueError` stays, even when the config type excludes it.
 
 Coverage stops at the documented contract. Do not test inputs the method's contract disallows or that the parameter types already exclude (e.g., `null` where the parameter is typed as a string) — the code doesn't guard against them, so the tests don't either. Flag such tests for removal. Inputs whose rejection IS part of the documented contract (a `@throws` condition, e.g. an empty or blank string where the doc says it throws) still require tests — only inputs excluded by the parameter types or disallowed by the contract are off-limits. An inherited `@throws` whose condition the implementation can never trigger must not exist: flag the tag for removal instead of asking for a test. Tests that pass a combination of individually valid arguments that the contract rejects, such as two mutually exclusive options both set, and assert the declared error stay, even when a union type excludes the combination.
 
@@ -347,12 +351,12 @@ A component that doesn't interact with external services may be replaced by a te
 
 ## Review Workflow
 
-1. **Assertions** — flag `typeof`, `toBeDefined`, `toBeGreaterThan`, `toMatch`, `expect.any()` where the concrete value can be determined, or missing `toHaveBeenCalledWith` arguments. `toBeUndefined()`, and `toBeInstanceOf(ErrorClass)` on a thrown error, are acceptable.
+1. **Assertions** — flag `typeof`, `toBeDefined`, `toBeGreaterThan`, `toMatch`, `expect.any()` where the concrete value can be determined, or missing `toHaveBeenCalledWith` arguments. `toBeUndefined()`, `toBeInstanceOf(ErrorClass)` on a thrown error, and the other R1 exceptions are acceptable; a request asserted once per code path isn't missing in the other tests of that path.
 2. **Mock boundaries** — only external-facing methods mocked; pure functions use real implementations.
 3. **Test isolation** — each test exercises one method and never feeds a SUT output into the method under test, and duplicate tests / subsumed assertions are removed; hooks hold only setup shared by every test in the suite, and never compute expected values with the SUT; state reset per-test (on a testnet or mainnet, tests independent without a reset).
 4. **Public components only** — no tests of internals; no access to `_`-prefixed members of the code under test, private or protected (test doubles may implement third-party hooks such as `_send`), even to check internal state such as disposal.
 5. **Errors** — every rejection asserts the error class, its `reason` when the class takes one, and its message.
-6. **Return-value coverage** — every relevant field on returned objects is asserted.
+6. **Return-value coverage** — every relevant field on returned objects is asserted by at least one whole-object `toEqual` per code path.
 7. **Equality** — `toBe` for primitives, `toEqual` only for deep objects/arrays.
 8. **Coverage** — every new public method has tests; parameter variants and edge cases covered, but nothing beyond the documented contract.
 9. **Test data** — `DUMMY_`/`SCREAMING_CASE` naming, `dummy-` (not `mock-`) for placeholder strings, realistic SDK-shaped fixtures, real BIP-39 seed phrases.
