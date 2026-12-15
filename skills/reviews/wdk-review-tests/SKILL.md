@@ -323,18 +323,18 @@ A component that doesn't interact with external services may be replaced by a te
 ## Integration Test Conventions
 
 ### Environment
-- Run on a local fork at a known block number (hardhat or an equivalent tool), or on a local dev chain started from a fixed state. If the provider's API serves mainnet only, fork mainnet at the latest block when the tests start, request a live quote for the forked account, and execute it on the fork. Only when none of these is possible, run on a live testnet in a fully automated environment, with no manual steps (e.g., a faucet sends the needed tokens when the tests start). When no testnet works for the chain or provider, run on mainnet with the smallest practical amounts, and say why in the README.
-- Minimize required environment variables — use internally set values where possible.
+- Run on a local fork at a known block number (hardhat or an equivalent tool), or on a local dev chain started from a fixed state. Only when neither is possible, run on a live testnet in a fully automated environment, with no manual steps (e.g., a faucet sends the needed tokens when the tests start). When no testnet can run the flow, for example when the provider's API serves mainnet only, run on mainnet: an environment variable enables the run, so `npm test` and CI skip it; it spends the smallest practical amounts from a test wallet that a person funds beforehand, the one manual step allowed; and the README gives the reason. Don't flag a mainnet run that meets these conditions. A mainnet fork at the latest block can replace the mainnet run when the provider quotes for a mainnet address that holds the input and the test impersonates that address on the fork.
+- Minimize required environment variables — use internally set values where possible. A mainnet run's opt-in variable and test-wallet secret are expected.
 - Integration tests must be atomic: one scenario per test.
 - Commit precompiled contract artifacts (`tests/artifacts/*.json`) — never compile contracts at test time.
 - Prefer node tooling that minimizes custom config (hardhat-equivalents like tronbox/TRE, `solana-test-validator`) over hand-configured docker nodes.
 - Start test infrastructure programmatically from a jest setup script — not via npm-script orchestration (`concurrently -k ... 'npm run rpc' 'jest ...'`).
-- Do environment prep (e.g., funding test accounts) in the shared setup helper, not in per-file `beforeAll` hooks.
+- Do environment prep (e.g., funding test accounts on a fork or testnet) in the shared setup helper, not in per-file `beforeAll` hooks.
 
 ### Structure
 - Each integration test implements a complete scenario in its own `test()` block.
 - Use `beforeEach`/`afterEach` for per-test setup/teardown, not `beforeAll` for per-test state.
-- On a fork, reset blockchain state between tests with `hardhat_reset` or equivalent. On a testnet or mainnet, where state can't be reset, keep each test independent without a reset, e.g., with fresh accounts funded by the faucet.
+- On a fork, reset blockchain state between tests with `hardhat_reset` or equivalent. On a testnet or mainnet, where state can't be reset, keep each test independent without a reset, e.g., with fresh accounts funded by the faucet, or on mainnet from the test wallet.
 - Don't split a single scenario into multiple sequential tests that share state.
 
 ### Verification
@@ -357,4 +357,4 @@ A component that doesn't interact with external services may be replaced by a te
 8. **Coverage** — every new public method has tests; parameter variants and edge cases covered, but nothing beyond the documented contract.
 9. **Test data** — `DUMMY_`/`SCREAMING_CASE` naming, `dummy-` (not `mock-`) for placeholder strings, realistic SDK-shaped fixtures, real BIP-39 seed phrases.
 10. **Structure** — `tests/` directory, lifecycle hooks used correctly, constants scoped to where they're used, top-level mock refs configured per-test or in a hook shared by the whole suite, no global-mock teardown, dummy classes (not factories) as doubles, and only for interfaces and abstract classes.
-11. **Integration** — local fork at a known block, or a mainnet fork at the latest block for a mainnet-only provider API (an automated testnet when neither is possible, and mainnet with the smallest practical amounts only when no testnet works), committed artifacts, infra started from jest setup, one scenario per test, independent on-chain verification, all fields asserted, distinct external recipient address.
+11. **Integration** — local fork at a known block or a local dev chain (an automated testnet when neither is possible, and an opt-in mainnet run with the smallest practical amounts only when no testnet can run the flow, or in its place a latest-block mainnet fork with an impersonated funded address), committed artifacts, infra started from jest setup, one scenario per test, independent on-chain verification, all fields asserted, distinct external recipient address.
