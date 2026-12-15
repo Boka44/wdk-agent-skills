@@ -14,6 +14,7 @@ Review the module at the provided path (or the current project if none given) ag
 - Run every command from the module root.
 - Use the package manager the repo declares (`packageManager` in `package.json`, or its lockfile). Commands below use npm; run the equivalent, such as `pnpm test` for `npm test`, and say which you ran.
 - Install dependencies from the lockfile (`npm ci`, `pnpm install --frozen-lockfile`, or `yarn install --frozen-lockfile`).
+- Judge the module against the latest releases of `@tetherto/wdk-wallet` and of the host wallet packages (`npm view <package> version`), not the copies in its dev lockfile, which can be older. A finding that only an older dev copy produces is not a finding. If the M18 packed install resolves an older release than the latest, report that under M5.
 - Use a `bare` at least as new as the highest `engines.bare` in the packed install, because that is what ships. In the packed install directory, `grep -rhoE --include=package.json '"bare": *">=[^"]+"' node_modules | sort -uV | tail -1` prints the highest. A `bare` in the module's `devDependencies` counts if it is new enough. Otherwise install `bare` in a scratch directory with your usual install process and use that one. An old `bare` is a reason for not run, never for fail.
 
 ## Results
@@ -31,7 +32,7 @@ A tool missing from your machine is a reason for not run. A defect in the module
 
 Code that is still a stub, a `TODO`, or returns `undefined` where the contract returns a value is a fail ("not implemented"), not a pass or n/a. When one cause fails several items, give each its result and write "same cause as Mx" instead of repeating the fix.
 
-A claim in a README is not evidence that the code does it. Do not use real funds, real keys, or paid APIs unless the user says so. End with the count of each result, then the failures ordered by severity.
+A claim in a README is not evidence that the code does it. Do not use real funds, real keys, or paid APIs unless the user says so. End with the count of each result, then the failures ordered by severity. Give the companion skills' Required findings (M24) the same severity scale: an extra fee is major, and only a broken caller or a lost fund or transaction is critical.
 
 ## Rules
 

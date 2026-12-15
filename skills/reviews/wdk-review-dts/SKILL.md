@@ -18,7 +18,7 @@ Rules are **Required** or **Style**.
   4. **Suggested fix** with corrected code
 - **Style:** TD1, TD9. Report only one line per rule with its count, unless the user asks for the list. Style findings never fail a review.
 
-Report a finding only if you can state what goes wrong. When a rule fails the same way at several sites, report it once and list the sites. If the only effect is that the code differs from the rule's wording, it is not a finding.
+Report a finding only if you can state what goes wrong. Mark each Required finding **critical** (callers break, or funds or a transaction can be lost), **major** (a contract or guide requirement isn't met, including extra fees), or **minor** (documentation, test quality, or hygiene). When a rule fails the same way at several sites, report it once and list the sites. If the only effect is that the code differs from the rule's wording, it is not a finding.
 
 Group findings by file. After all files are reviewed, give the count of Required violations per rule, then the Style counts.
 
