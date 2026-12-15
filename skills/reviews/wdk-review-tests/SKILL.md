@@ -114,7 +114,7 @@ test('should sign a message', () => {
 
 ### R4. Only test the public components of the public API
 
-Don't write tests for internal modules. Don't call or access members prefixed with `_`, whether private or protected. Protected members are part of the public API, but the public methods that call them cover them indirectly; a protected method no public method calls can't be reached by users and isn't worth testing.
+Don't write tests for internal modules. Don't call or access members prefixed with `_` of the code under test, whether private or protected; a test double may implement a third-party hook such as ethers' `_send`. Protected members are part of the public API, but the public methods that call them cover them indirectly; a protected method no public method calls can't be reached by users and isn't worth testing.
 
 **Violation:**
 ```javascript
@@ -323,7 +323,7 @@ A component that doesn't interact with external services may be replaced by a te
 ## Integration Test Conventions
 
 ### Environment
-- Run on a local fork at a known block number (hardhat or an equivalent tool), or on a local dev chain started from a fixed state. If the provider's API serves mainnet only, fork mainnet at the latest block when the tests start, request a live quote for the forked account, and execute it on the fork. Only when none of these is possible, run on a live testnet in a fully automated environment, with no manual steps (e.g., a faucet sends the needed tokens when the tests start). Never send a transaction to mainnet.
+- Run on a local fork at a known block number (hardhat or an equivalent tool), or on a local dev chain started from a fixed state. If the provider's API serves mainnet only, fork mainnet at the latest block when the tests start, request a live quote for the forked account, and execute it on the fork. Only when none of these is possible, run on a live testnet in a fully automated environment, with no manual steps (e.g., a faucet sends the needed tokens when the tests start). When no testnet works for the chain or provider, run on mainnet with the smallest practical amounts, and say why in the README.
 - Minimize required environment variables — use internally set values where possible.
 - Integration tests must be atomic: one scenario per test.
 - Commit precompiled contract artifacts (`tests/artifacts/*.json`) — never compile contracts at test time.
@@ -334,11 +334,11 @@ A component that doesn't interact with external services may be replaced by a te
 ### Structure
 - Each integration test implements a complete scenario in its own `test()` block.
 - Use `beforeEach`/`afterEach` for per-test setup/teardown, not `beforeAll` for per-test state.
-- On a fork, reset blockchain state between tests with `hardhat_reset` or equivalent. On a testnet, where state can't be reset, keep each test independent without a reset, e.g., with fresh accounts funded by the faucet.
+- On a fork, reset blockchain state between tests with `hardhat_reset` or equivalent. On a testnet or mainnet, where state can't be reset, keep each test independent without a reset, e.g., with fresh accounts funded by the faucet.
 - Don't split a single scenario into multiple sequential tests that share state.
 
 ### Verification
-- Use the test network's node or provider (the local fork, or the testnet) to independently verify transaction effects (Transfer events, balance changes, block inclusion).
+- Use the test network's node or provider (the local fork, the testnet, or mainnet) to independently verify transaction effects (Transfer events, balance changes, block inclusion).
 - Assert all fields: `hash`, `fee`, `value`, `to`, `status`.
 - Use exact fee assertions — fetch the actual fee from the chain and compare.
 - For balance checks: fetch the real balance from the provider; don't rely on accumulated state.
@@ -349,12 +349,12 @@ A component that doesn't interact with external services may be replaced by a te
 
 1. **Assertions** — flag `typeof`, `toBeDefined`, `toBeGreaterThan`, `toMatch`, `expect.any()` where the concrete value can be determined, or missing `toHaveBeenCalledWith` arguments. `toBeUndefined()`, and `toBeInstanceOf(ErrorClass)` on a thrown error, are acceptable.
 2. **Mock boundaries** — only external-facing methods mocked; pure functions use real implementations.
-3. **Test isolation** — each test exercises one method and never feeds a SUT output into the method under test, and duplicate tests / subsumed assertions are removed; hooks hold only setup shared by every test in the suite, and never compute expected values with the SUT; state reset per-test (on a testnet, tests independent without a reset).
-4. **Public components only** — no tests of internals; no access to `_`-prefixed members, private or protected, even to check internal state such as disposal.
+3. **Test isolation** — each test exercises one method and never feeds a SUT output into the method under test, and duplicate tests / subsumed assertions are removed; hooks hold only setup shared by every test in the suite, and never compute expected values with the SUT; state reset per-test (on a testnet or mainnet, tests independent without a reset).
+4. **Public components only** — no tests of internals; no access to `_`-prefixed members of the code under test, private or protected (test doubles may implement third-party hooks such as `_send`), even to check internal state such as disposal.
 5. **Errors** — every rejection asserts the error class, its `reason` when the class takes one, and its message.
 6. **Return-value coverage** — every relevant field on returned objects is asserted.
 7. **Equality** — `toBe` for primitives, `toEqual` only for deep objects/arrays.
 8. **Coverage** — every new public method has tests; parameter variants and edge cases covered, but nothing beyond the documented contract.
 9. **Test data** — `DUMMY_`/`SCREAMING_CASE` naming, `dummy-` (not `mock-`) for placeholder strings, realistic SDK-shaped fixtures, real BIP-39 seed phrases.
 10. **Structure** — `tests/` directory, lifecycle hooks used correctly, constants scoped to where they're used, top-level mock refs configured per-test or in a hook shared by the whole suite, no global-mock teardown, dummy classes (not factories) as doubles, and only for interfaces and abstract classes.
-11. **Integration** — local fork at a known block, or a mainnet fork at the latest block for a mainnet-only provider API (an automated testnet only when neither is possible; never a mainnet transaction), committed artifacts, infra started from jest setup, one scenario per test, independent on-chain verification, all fields asserted, distinct external recipient address.
+11. **Integration** — local fork at a known block, or a mainnet fork at the latest block for a mainnet-only provider API (an automated testnet when neither is possible, and mainnet with the smallest practical amounts only when no testnet works), committed artifacts, infra started from jest setup, one scenario per test, independent on-chain verification, all fields asserted, distinct external recipient address.
