@@ -11,16 +11,16 @@ Review the source files at the provided path (or the current project's `src/` di
 
 Rules are **Required** or **Style**.
 
-- **Required:** R8 (inherited `@throws` and `@overload` blocks only), R13 (public signatures only), R16, R17 (every error a method can throw is documented, including the module's own sub-classes), R19, R23, R26, R35. Report each violation with:
+- **Required:** R1 (a public member or exported class with no JSDoc block at all), R8 (inherited `@throws` and `@overload` blocks), R13 (public signatures only), R16, R17 (every error a method can throw is documented, including the module's own sub-classes), R19, R23, R26 (public and protected API only), R28 (an exported typedef field with no description), R35. Report each violation with:
   1. **Rule violated** (e.g., R1)
   2. **File and line**
   3. **What goes wrong**: the effect on a caller, on a maintainer reading the docs or types, or on test reliability
   4. **Suggested fix** with corrected code
-- **Style:** every other rule, plus R8's description wording and R17's one-tag-per-condition. Report only one line per rule with its count, unless the user asks for the list. Style findings never fail a review.
+- **Style:** every other rule, plus the rest of R1, R8, R26 and R28, and R17's one-tag-per-condition. Report only one line per rule with its count, unless the user asks for the list. Style findings never fail a review.
 
-Report a finding only if you can state what goes wrong. Mark each Required finding **critical** (callers break, or funds or a transaction can be lost), **major** (a contract or guide requirement isn't met, including extra fees), or **minor** (documentation, test quality, or hygiene). When a rule fails the same way at several sites, report it once and list the sites. If the only effect is that the code differs from the rule's wording, it is not a finding.
+Report a finding only if you can state what goes wrong. Mark each Required finding **critical** (callers break, or funds or a transaction can be lost), **major** (a contract or guide requirement isn't met, including extra fees), or **minor** (documentation, test quality, or hygiene). Count a finding once per rule and failure mode, with the number of sites in parentheses, and list the sites. A finding already reported under another skill or a `wdk-review-module` M item is reported once; the others say "same cause as …". If the only effect is that the code differs from the rule's wording, it is not a finding.
 
-Group findings by file. After all files are reviewed, give the count of Required violations per rule, then the Style counts.
+Group findings by file. After all files are reviewed, give the count of Required findings per rule, then the Style counts.
 
 ---
 
@@ -34,9 +34,11 @@ The rules are repository-agnostic. No WDK module is a "golden reference" — app
 
 ## JSDoc Format Rules
 
-### R1. Every JSDoc block must start with a plain-text description before any tags
+### R1. Every public or protected JSDoc block must start with a plain-text description before any tags
 
-Every block that documents a component, `@typedef {Object}` declarations included, starts with a description. Tags like `@param`, `@returns`, `@type` must not appear before it. The only blocks without a description are the minimal `/** @private */` and `/** @internal */` markers and single-line `@typedef {import(...)}` aliases.
+Every block that documents a public or protected member, such as a class, method or property, starts with a description. Tags like `@param`, `@returns`, `@type` must not appear before it.
+
+A public member or exported class with no JSDoc block at all is Required: callers get no documentation for it.
 
 **Violation:**
 ```javascript
@@ -129,7 +131,7 @@ Drop `@private`; keep the description and `@type`.
 
 ### R6. Private members are marked `@private`; full documentation is optional but encouraged
 
-Private methods and properties (prefixed with `_`, like protected ones) must carry at least `/** @private */`. Full documentation (description, `@param`, `@returns`, `@type`) is not required, but it is a significant readability improvement — especially for complex components — so never flag it as a violation. ES private members (`#name`) are private by the language: they need no `@private` tag. When a private member is documented, the block must follow every rule that applies to public ones, such as description first, dash separators, and a meaningful description on every field.
+Private methods and properties (prefixed with `_`, like protected ones) must carry at least `/** @private */`. Full documentation (description, `@param`, `@returns`, `@type`) is not required, but it is a significant readability improvement — especially for complex components — so never flag it as a violation. ES private members (`#name`) are private by the language: they need no `@private` tag.
 
 **Violation (missing `@private`):**
 ```javascript
@@ -194,9 +196,7 @@ async _buildInitData (config) { ... }
 
 ### R8. Always provide full JSDoc on overridden methods
 
-Copy the parent's JSDoc on the override. Keep the superclass description and only append implementation-specific details after it (e.g., "Establishes the connection to the server. This client sends stateless REST requests, so the method resolves without opening a connection.") — never replace the original description. Make documentation more blockchain-specific when possible — add `@example`, narrow return types, clarify behavior. Drop any inherited `@throws` tag the implementation can never throw. When the parent has `@overload` blocks, copy every one of them.
-
-The parent's own sentences stay word for word; "more specific" applies to what you add after them and to the tag descriptions, such as `@returns`. Constructors aren't overrides: their descriptions may name the module ("Creates a new Zerion swidge protocol…").
+Copy the parent's JSDoc on the override, including every inherited `@throws` tag the implementation can throw. Drop any inherited `@throws` tag the implementation can never throw. When the parent has `@overload` blocks, copy every one of them. Make documentation more blockchain-specific when possible — add `@example`, narrow return types, clarify behavior.
 
 The example overrides `WalletManager.getAccount` from `@tetherto/wdk-wallet`. It keeps both overloads and their `@throws`, narrows the return types, and makes the `@returns` descriptions more specific than the parent's "The account.":
 
@@ -266,7 +266,7 @@ When the interface is generic, `@implements` must supply the concrete type argum
 
 ## Type Import/Export Rules
 
-### R10. Import types via single-line `@typedef`; local types from their folder's `index.js`, SDK types from the SDK
+### R10. Import types via single-line `@typedef`, not runtime `import`
 
 Don't use runtime `import` statements for type-only imports.
 
@@ -279,13 +279,6 @@ import BaseClient from './transports/client/base-client.js'
 **Correct:**
 ```javascript
 /** @typedef {import('./transports/index.js').IElectrumClient} IElectrumClient */
-```
-
-Import the module's own types from the `index.js` of their folder when it has one (`./transports/index.js`), not from the file that defines them. Import SDK-originating types, WDK packages included, directly from the SDK package, never through local module files that merely re-export them — the module's root `index.js` too, which re-exports them only for consumers:
-
-```javascript
-/** @typedef {import('./wallet-account-read-only-evm.js').Authorization} Authorization */   // wrong
-/** @typedef {import('ethers').Authorization} Authorization */                              // correct
 ```
 
 ---
@@ -417,22 +410,12 @@ An error that carries a `reason` (e.g., `TransactionError`) covers one condition
 
 Each tag names the most specific error class the method throws for its condition. When the module defines a sub-class of a declared error, such as `ZerionApiError extends ProviderError`, the conditions that throw the sub-class name it, and the parent class keeps a tag only for the conditions that throw the parent itself: `@throws {ZerionApiError} If the Zerion API fails.` and `@throws {ProviderError} If the account's provider fails.` This covers the module's own error classes; WDK's sub-classes of a parent's declared error don't need their own tag.
 
-The one-tag-per-condition rule applies to the tags a module writes itself. A tag copied from the parent on an override keeps the parent's wording, even when it names more than one trigger, such as `@throws {DisposalError} If the wallet manager or the given signer has been disposed.` Don't flag it. If the override can throw it for only some of those triggers, narrow the wording to them. A copied `MaximumFeeExceededError` tag still says the error is thrown only when a fee cap is set.
+The one-tag-per-condition rule applies to the tags a module writes itself. A tag copied from the parent on an override keeps the parent's wording, even when it names more than one trigger, such as `@throws {DisposalError} If the wallet manager or the given signer has been disposed.` Don't flag it. Don't flag a lifecycle tag the module writes that mirrors the parent's merged wording either, such as that `DisposalError` tag on a method the module adds. If the override can throw it for only some of those triggers, narrow the wording to them. A copied `MaximumFeeExceededError` tag still says the error is thrown only when a fee cap is set.
 
 ```javascript
 @throws {NoSuchElementError} If no signer exists with that name or the signer doesn't support derivation.   // wrong — merged
 @throws {NoSuchElementError} If a signer name is given but no signer exists with that name.      // correct
 @throws {InvalidSignerError} If the signer doesn't support account derivation.      // correct
-```
-
----
-
-### R18. Use `@see` for external documentation URLs
-
-Link external protocol specs, RFCs, or API docs with `@see`. A link inside a description copied from the parent on an override stays as the parent wrote it.
-
-```javascript
-@see https://electrum.readthedocs.io/en/latest/protocol.html#blockchain-address-get-balance
 ```
 
 ---
@@ -561,6 +544,8 @@ Boundaries of the named-typedef rule:
 
 ### R26. `undefined` vs `null` convention
 
+R26 is Required for values callers or subclasses see: public and protected members, returns, and typedef fields. For private fields it is Style.
+
 - **`undefined`** — uninitialized optional/cached properties, and absent optional values (pass `undefined`, never an empty `{}` placeholder).
 - **`null`** — a value the method's contract defines as possibly absent, such as a receipt not available yet (`T | null`, never `T | undefined`), and key-material properties cleared by `dispose()` (type them `Type | null` per the base-class disposal contract).
 - **Neither** — a lookup that finds nothing throws (e.g., `NoSuchElementError`); it never returns `null` or `undefined` in its place, unless its inherited contract returns `null` for that case.
@@ -613,26 +598,20 @@ Each `@overload` block is a separate comment, followed by a blank line. Only the
 
 ---
 
-### R28. Every documented field needs a meaningful description
+### R28. Every documented field of a public or protected component needs a description
 
-`@param`, `@property`, `@returns`, `@throws`, and member descriptions must contain a non-empty, useful sentence that adds information beyond the type and name. Empty descriptions, single-word descriptions that just restate the parameter name, and "the X" tautologies are forbidden.
+Every `@param`, `@property`, `@returns`, and `@throws` tag, and every member, of a public or protected component has a non-empty description. An exported typedef field with no description is Required: callers get no documentation for it.
 
-Descriptions must also be *behaviorally accurate*: state how multiple filter conditions combine (AND vs OR); respect ownership semantics (`dispose` closes only *internal* connections when clients can be injected — say so); never imply an outcome that doesn't hold in every case (e.g., "Omit to use the default signer" when omission also works without one). Every `@returns` tag carries a meaningful text description alongside the type — including on `@protected` methods returning `void`.
+Descriptions must also be *behaviorally accurate*: state how multiple filter conditions combine (AND vs OR); respect ownership semantics (`dispose` closes only *internal* connections when clients can be injected — say so); never imply an outcome that doesn't hold in every case (e.g., "Omit to use the default signer" when omission also works without one). Every `@returns` tag carries a text description alongside the type — including on `@protected` methods returning `void`.
 
 If a default exists, state it in the description text.
 
-For `@protected` methods (part of the public API), this rule applies fully — protected ≈ public for documentation purposes. Private and `@internal` members are the only exceptions: they need no documentation beyond `@private` or `@internal`, but if documented, this rule applies.
+For `@protected` methods (part of the public API), this rule applies fully — protected ≈ public for documentation purposes. Private and `@internal` members are the only exceptions: they need no documentation beyond `@private` or `@internal`.
 
 **Violation (no description):**
 ```javascript
 @property {string} projectName
 @property {boolean} [enabled]
-```
-
-**Violation (tautology):**
-```javascript
-@param {Config} config - The config.
-@returns {Account} The account.
 ```
 
 **Correct:**
@@ -784,11 +763,11 @@ If methods no longer accept a type, marking the old type `@deprecated` doesn't a
 
 ## Review Workflow
 
-1. **JSDoc structure** — every block starts with a description; `{Object}` not `{object}`; no blank line before declaration.
+1. **JSDoc structure** — every public member and exported class has a JSDoc block; every public or protected block starts with a description; `{Object}` not `{object}`; no blank line before declaration.
 2. **Tag formatting** — dash separators in `@param`/`@property`; defaults in description text.
 3. **Visibility** — `@private` only on class members; `_`-prefixed private members carry `@private` (`#name` members don't need it), full docs optional; `@protected` has full annotation.
 4. **Inheritance** — overrides have full JSDoc; `@implements` vs `@extends`; `@abstract`/`@interface`.
 5. **Imports** — `@typedef {import(...)}` not runtime imports; short aliases not inline paths; no unused imports.
 6. **Type annotations** — canonical type syntax; precision ladder; SDK types preferred; unions for mutually exclusive options; typedef for structured returns; typedef for inline `@type` on properties; `undefined` vs `null`, and lookups that find nothing throw; `Pick<Config>` not `Partial<Config>`; flexible numeric/chain-id inputs; brackets vs `| undefined` on positional params.
-7. **Completeness** — meaningful, behaviorally accurate descriptions on every documented field; concise, purposeful descriptions; `| null` when applicable; one `@throws` per condition, naming the module's own error sub-class where it's thrown; `@see` for docs; `.d.ts` types match runtime types; no `@deprecated` masking a breaking change.
+7. **Completeness** — behaviorally accurate descriptions on every documented field of a public or protected component, exported typedef fields included; concise, purposeful descriptions; `| null` when applicable; one `@throws` per condition, naming the module's own error sub-class where it's thrown; `.d.ts` types match runtime types; no `@deprecated` masking a breaking change.
 8. **Naming** — no impl-detail prefixes; SDK-aligned casing; overload-specific param names.

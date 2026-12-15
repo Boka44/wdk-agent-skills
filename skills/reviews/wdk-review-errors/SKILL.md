@@ -18,9 +18,9 @@ Rules are **Required** or **Style**.
   4. **Suggested fix** with corrected code
 - **Style:** E3, and a missing `cause` on a translated error. Report only one line per rule with its count, unless the user asks for the list. Style findings never fail a review.
 
-Report a finding only if you can state what goes wrong. Mark each Required finding **critical** (callers break, or funds or a transaction can be lost), **major** (a contract or guide requirement isn't met, including extra fees), or **minor** (documentation, test quality, or hygiene). When a rule fails the same way at several sites, report it once and list the sites. If the only effect is that the code differs from the rule's wording, it is not a finding.
+Report a finding only if you can state what goes wrong. Mark each Required finding **critical** (callers break, or funds or a transaction can be lost), **major** (a contract or guide requirement isn't met, including extra fees), or **minor** (documentation, test quality, or hygiene). A wrong read result with no funds or transaction at risk is major, not critical. Count a finding once per rule and failure mode, with the number of sites in parentheses, and list the sites. A finding already reported under another skill or a `wdk-review-module` M item is reported once; the others say "same cause as …". If the only effect is that the code differs from the rule's wording, it is not a finding.
 
-Group findings by file. Report each site once, under its most severe rule, and list any other rules it breaks. After all files are reviewed, give the count of Required violations per rule, then the Style counts.
+Group findings by file. Report each site once, under its most severe rule, and list any other rules it breaks. After all files are reviewed, give the count of Required findings per rule, then the Style counts.
 
 ---
 
@@ -38,7 +38,7 @@ A super-class may narrow the contract it inherits, and the narrowed contract bin
 
 A method the module adds, which no super-class defines (e.g., `approve` in `@tetherto/wdk-wallet-evm`), has no inherited contract: its own `@throws` tags are its contract, and the rules below apply against them.
 
-Breaking an error contract violates the Liskov Substitution Principle (LSP): a consumer written against the super-class catches exactly the errors the super-class declares, so any other error a sub-class throws escapes that handling. Treat throwing an error outside the contract, and replacing a declared error with a different outcome, as **critical** bugs.
+Breaking an error contract violates the Liskov Substitution Principle (LSP): a consumer written against the super-class catches exactly the errors the super-class declares, so any other error a sub-class throws escapes that handling. Treat throwing an error outside the contract, and replacing a declared error with a different outcome, as **critical** bugs, except a wrong read result with no funds or transaction at risk, which is **major**.
 
 To review a method, always open its definition in the super-class first and compare the implementation against it — never against a sibling implementation (another module extending the same super-class). The contract is the latest release of the package that defines the super-class (e.g., `npm view @tetherto/wdk-wallet version`). If the installed copy in `node_modules` is that version, read it there; otherwise download the latest release to a scratch directory (for example with `npm pack @tetherto/wdk-wallet@<version>`), read it there, and note the installed version in the summary. In `@tetherto/wdk-wallet`, the definitions are in its `src/` directory: `wallet-account-read-only.js`, `wallet-account.js`, and `wallet-manager.js` for wallets, and `protocols/<type>-protocol.js` (for example `protocols/swidge-protocol.js`) for protocols. The error classes are in `errors.js` and `protocols/errors.js`.
 
@@ -68,7 +68,7 @@ Apart from those external errors, every error the public API throws extends `Wdk
 
 A constructor may throw `ValueError` for missing or invalid configuration, even when the parent constructor declares no `@throws`, and declares it with `@throws`. It never checks at runtime what its parameters' declared types already guarantee. A combination of individually valid fields that the contract rejects, such as two mutually exclusive options both set, is checked and throws `ValueError`, even when a union type excludes it. It keeps the parent's overloads. `config` stays optional (`[config]`) when the module needs no configuration; a module with required fields declares `config` as required in each overload, and its `@param` description names those fields.
 
-No method checks at runtime what its parameters' declared types already guarantee, such as `typeof options.refundAddress !== 'string'` on an option typed `string`: the caller's type checker reports that mistake, so the check is dead code with an undeclared outcome. Flag it (minor). These are not type guards, so don't flag them: a check behind a documented `@throws` condition (e.g., an invalid address, or a refund address that must equal the sender); a combination of individually valid fields that the contract rejects; validation of untyped external data, such as provider API responses, RPC results, or environment variables; and a check whose result chooses the behavior, such as detecting which account type was passed.
+No method checks at runtime what its parameters' declared types already guarantee, such as `typeof options.refundAddress !== 'string'` on an option typed `string`: the caller's type checker reports that mistake, so the check is dead code with an undeclared outcome. Flag it (minor). These are not type guards, so don't flag them: a check behind a `@throws` condition that the method or its super-class definition declares (e.g., an invalid address, or a refund address that must equal the sender); a combination of individually valid fields that the contract rejects; validation of untyped external data, such as provider API responses, RPC results, or environment variables; a check whose result chooses the behavior, such as detecting which account type was passed; and a capability check on an implementation the caller supplies, such as a custom signer or client.
 
 **Violation** (`WalletAccountEvm.sendTransaction` in wdk-wallet-evm — `IWalletAccount.sendTransaction` declares no `@throws {Error}`):
 ```javascript
@@ -244,7 +244,7 @@ Also flag the inverse inconsistency: an error the body can throw (directly or by
 
 ### E5. Narrowing must never change the method's behavior
 
-An error may be excluded only when the condition that triggers it cannot arise in the implementation. Replacing a declared error with a different outcome — returning `0`, `0n`, `null`, `false`, an empty array, or silently ignoring the condition — changes the method's behavior and violates LSP, even if it looks like a purely semantic change. This is a **critical** violation. The same holds for a lookup that finds nothing: it throws the error its contract declares (e.g., `NoSuchElementError`), never returns `null` or `undefined` in its place, unless its inherited contract returns `null` for that case.
+An error may be excluded only when the condition that triggers it cannot arise in the implementation. Replacing a declared error with a different outcome — returning `0`, `0n`, `null`, `false`, an empty array, or silently ignoring the condition — changes the method's behavior and violates LSP, even if it looks like a purely semantic change. This is a **critical** violation. On a read, such as a balance that returns `0n` in place of `InvalidTokenError`, no funds or transaction are at risk, so it is **major**. The same holds for a lookup that finds nothing: it throws the error its contract declares (e.g., `NoSuchElementError`), never returns `null` or `undefined` in its place, unless its inherited contract returns `null` for that case.
 
 A quote is not an execution. When a quote can't simulate the transaction yet, such as a swap before its approval is on chain, it may fall back to the provider's estimate, as long as the result marks the figure as an estimate (for example `networkFeeComplete: false`) and its documentation says so. That doesn't replace a declared error. The fallback covers only a simulation that the chain rejected: a revert that carries revert data, or insufficient funds. A failed RPC call during the simulation, which ethers also reports as `CALL_EXCEPTION` but without revert data, still throws a `ProviderError`; a fallback keyed on the error code alone hides it. A quote may also skip a check that only matters at execution, such as `minAmountOut`, if its documentation says so. A wrapper that adds the transactions sent so far to an error and rethrows it doesn't change the outcome either.
 
@@ -289,7 +289,9 @@ These are special errors that are not part of any method's contract. `NotImpleme
 - methods of `@interface` classes, which always throw it;
 - `@abstract` methods of abstract classes, which have no default implementation and must be overridden by sub-classes.
 
-A concrete class must never throw `NotImplementedError`: it implements every method of each interface it `@implements` and overrides every method it inherits that throws `NotImplementedError`, with a real implementation. If an implementation cannot support an operation, it may throw `UnsupportedOperationError` **only** when the super-class declares it for that method; otherwise the operation must be implemented.
+A concrete class must never throw `NotImplementedError`: it implements every method of each interface it `@implements` and overrides every method it inherits that throws `NotImplementedError`, with a real implementation.
+
+E7 covers `NotImplementedError` only. An `UnsupportedOperationError` that the super-class doesn't declare for the method is an E1 issue, not E7.
 
 **Violation:**
 ```javascript

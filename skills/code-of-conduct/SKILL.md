@@ -101,7 +101,7 @@ Know all five **S.O.L.I.D.** principles and make sure your code violates none of
 
 ### C003: Provide proper documentation for all public and protected components
 
-Every component that is part of the public API needs proper documentation — **meaningful descriptions and types**. `@protected` members count: protected visibility is part of the public API. So does every component that a public or protected definition references, transitively (e.g., the type of a parameter, and the types of that type's properties). Documenting private fields and methods is not as essential, but still a significant readability improvement, especially for complex components.
+Every component that is part of the public API needs proper documentation — **descriptions and types**. `@protected` members count: protected visibility is part of the public API. So does every component that a public or protected definition references, transitively (e.g., the type of a parameter, and the types of that type's properties). Documenting private fields and methods is not as essential, but still a significant readability improvement, especially for complex components.
 
 #### Example
 
@@ -248,7 +248,7 @@ describe('WalletAccountTron', () => {
 
 Unit and integration tests must cover and use **only public components** of the public API. This hides implementation details, keeps tests passing when internals change, and forces you to test against the specification from the user's point of view.
 
-Do not test members prefixed with `_` directly, whether private or protected. Protected members are part of the public API, but public methods call them, so tests of the public methods cover them indirectly. A protected method that no public method calls can't be reached by users, so it isn't worth testing.
+Do not test members prefixed with `_` directly, whether private or protected. Protected members are part of the public API, but public methods call them, so tests of the public methods cover them indirectly. A protected method that no public method calls can't be reached by users, so it isn't worth testing. Assigning a test double to a `_` member, such as `account._rpc = rpcMock`, is allowed.
 
 #### Example
 
@@ -367,7 +367,7 @@ Before considering any WDK code change complete, confirm:
 **Code**
 - [ ] No code smells — magic numbers, duplication, long methods, large classes
 - [ ] No S.O.L.I.D. violation
-- [ ] Every public and protected component has a meaningful description and types
+- [ ] Every public and protected component has a description and types
 - [ ] Narrowest fitting types used; `unknown` over `any`, `Record<string, unknown>` over `Object`
 - [ ] No defensive checks on already-typed parameters
 

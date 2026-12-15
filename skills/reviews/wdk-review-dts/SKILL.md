@@ -11,16 +11,16 @@ You are reviewing the `.d.ts` type definitions of a WDK module. Apply the rules 
 
 Rules are **Required** or **Style**.
 
-- **Required:** TD2, TD3, TD4, TD5, TD6 (declarations reachable through the package's `exports`), TD7, TD8. Report each violation with:
+- **Required:** TD2, TD3, TD4, TD5, TD6 (declarations reachable through the package's `exports`), TD7, TD8, TD9. Report each violation with:
   1. **Rule violated** (e.g., TD1)
   2. **File and line**
   3. **What goes wrong**: the effect on a caller, on a maintainer reading the docs or types, or on test reliability
   4. **Suggested fix** with corrected code
-- **Style:** TD1, TD9. Report only one line per rule with its count, unless the user asks for the list. Style findings never fail a review.
+- **Style:** TD1, and TD6 for declaration files nothing exports. Report only one line per rule with its count, unless the user asks for the list. Style findings never fail a review.
 
-Report a finding only if you can state what goes wrong. Mark each Required finding **critical** (callers break, or funds or a transaction can be lost), **major** (a contract or guide requirement isn't met, including extra fees), or **minor** (documentation, test quality, or hygiene). When a rule fails the same way at several sites, report it once and list the sites. If the only effect is that the code differs from the rule's wording, it is not a finding.
+Report a finding only if you can state what goes wrong. Mark each Required finding **critical** (callers break, or funds or a transaction can be lost), **major** (a contract or guide requirement isn't met, including extra fees), or **minor** (documentation, test quality, or hygiene). Count a finding once per rule and failure mode, with the number of sites in parentheses, and list the sites. A finding already reported under another skill or a `wdk-review-module` M item is reported once; the others say "same cause as …". If the only effect is that the code differs from the rule's wording, it is not a finding.
 
-Group findings by file. After all files are reviewed, give the count of Required violations per rule, then the Style counts.
+Group findings by file. After all files are reviewed, give the count of Required findings per rule, then the Style counts.
 
 ---
 
@@ -79,6 +79,8 @@ export class IElectrumClient { ... }            // wrong
 export interface IElectrumClient { ... }        // correct
 ```
 
+An `@interface` that is a runtime class extending a WDK interface that `@tetherto/wdk-wallet` itself declares as a `class`, such as `ISigner` or `IDisposable`, may be declared as `class`.
+
 ---
 
 ### TD8. Abstract classes use `abstract class` in `.d.ts`
@@ -87,16 +89,16 @@ JSDoc `@abstract` classes must be declared as `abstract class` in `.d.ts`.
 
 ---
 
-### TD9. Update `.d.ts` files after addressing review changes
+### TD9. Declarations match the code
 
-After resolving review feedback that touches JSDoc or type annotations, update the affected `.d.ts` files, preferably by hand, and commit them with the follow-up unless the release build generates them.
+Every declaration in `types/` matches the current source: no member, type or alias the source has removed or changed, and nothing the source adds left out. Unless the release build generates them, update the affected `.d.ts` files with each change to JSDoc or type annotations, review follow-ups included. A stale declaration gives callers wrong types and can hide a conflict with a subclass.
 
 ---
 
 ## Review Workflow
 
-1. **Declarations updated** — the affected `.d.ts` files reflect the JSDoc/type changes and, unless the release build generates them, are committed with the source; hand edits that touch only the changed declarations are preferred over regenerating.
+1. **Declarations match the code** — every declaration in `types/` matches the current source and, unless the release build generates them, is committed with it (Required); hand edits that touch only the changed declarations are preferred over regenerating (Style).
 2. **Public API exported** — every new public `@typedef` appears in `types/index.d.ts`; every component of the public API, including every component its definitions reference transitively, is exported from `index.js`; parent-module types are re-exported from child modules; and every error class declared in the `@throws` of the public API, own or from another WDK package, is exported from both `index.js` and `types/`.
 3. **Internal types excluded** — types for internal modules (not part of the public API, e.g., prefixed with `_` or inside `src/internal/`) must never appear in the public `types/` folder where a caller can reach them through `exports` (unreachable declaration files count under Style); mark them `@internal` and never write declarations for them; no public or protected definition references an internal component.
-4. **Interface / abstract declarations** — confirm `@interface` classes are declared as `interface` (not `class`) and `@abstract` classes as `abstract class` in the `.d.ts`.
+4. **Interface / abstract declarations** — confirm `@interface` classes are declared as `interface` (not `class`, unless the runtime class extends a WDK interface that `@tetherto/wdk-wallet` declares as `class`) and `@abstract` classes as `abstract class` in the `.d.ts`.
 5. **Diff and audit** — diff the `types/` folder against its previous state and review every edit for correctness; treat every removed declaration as a possible public-API regression until you have confirmed the removal is intentional.

@@ -11,16 +11,16 @@ Review the test files at the provided path (or the current project's test direct
 
 Rules are **Required** or **Style**.
 
-- **Required:** R1, R5, R10, R11, and the integration rule that the main flow runs on a network the guide allows. Report each violation with:
+- **Required:** R1, R5 (a bare `toThrow()`, a dependency's raw message, or a missing `reason`), R10, R11, the integration rule that the main flow runs on a network the guide allows, and the integration rule that each write in the main flow asserts the returned fee and its on-chain effect. Report each violation with:
   1. **Rule violated** (e.g., R1)
   2. **File and line**
   3. **What goes wrong**: the effect on a caller, on a maintainer reading the docs or types, or on test reliability
   4. **Suggested fix** with corrected code
-- **Style:** R2, R3, R4, R6, R7, R8, R9, the test data and structure conventions, and the other integration conventions. Report only one line per rule with its count, unless the user asks for the list. Style findings never fail a review.
+- **Style:** R2, R3, R4, R5's other forms (such as `toThrow(new XError(ownMessage))`), R6, R7, R8, R9, the test data and structure conventions, and the other integration conventions. Report only one line per rule with its count, unless the user asks for the list. Style findings never fail a review.
 
-Report a finding only if you can state what goes wrong. Mark each Required finding **critical** (callers break, or funds or a transaction can be lost), **major** (a contract or guide requirement isn't met, including extra fees), or **minor** (documentation, test quality, or hygiene). When a rule fails the same way at several sites, report it once and list the sites. If the only effect is that the code differs from the rule's wording, it is not a finding.
+Report a finding only if you can state what goes wrong. Mark each Required finding **critical** (callers break, or funds or a transaction can be lost), **major** (a contract or guide requirement isn't met, including extra fees), or **minor** (documentation, test quality, or hygiene). Count a finding once per rule and failure mode, with the number of sites in parentheses, and list the sites. A finding already reported under another skill or a `wdk-review-module` M item is reported once; the others say "same cause as …". If the only effect is that the code differs from the rule's wording, it is not a finding.
 
-Group findings by file. After all files are reviewed, give the count of Required violations per rule, then the Style counts.
+Group findings by file. After all files are reviewed, give the count of Required findings per rule, then the Style counts.
 
 ---
 
@@ -122,15 +122,12 @@ test('should sign a message', () => {
 
 ### R4. Only test the public components of the public API
 
-Don't write tests for internal modules. Don't call or access members prefixed with `_` of the code under test, whether private or protected; a test double may implement a third-party hook such as ethers' `_send`. Protected members are part of the public API, but the public methods that call them cover them indirectly; a protected method no public method calls can't be reached by users and isn't worth testing.
+Don't write tests for internal modules. Don't call or read members prefixed with `_` of the code under test, whether private or protected; a test double may implement a third-party hook such as ethers' `_send`. Protected members are part of the public API, but the public methods that call them cover them indirectly; a protected method no public method calls can't be reached by users and isn't worth testing.
 
 **Violation:**
 ```javascript
-account._tronWeb = mockTronWeb
 expect(account._account.privateKey).toBe(null)
 ```
-
-**Correct:** use `jest.unstable_mockModule` to inject mocks via the module system instead of assigning private properties.
 
 The same holds when a test must check internal state, e.g., that `dispose()` cleared the account's keys: observe it through the public API, such as a public getter (`keyPair`) or a method that throws `DisposalError` once the account is disposed.
 
@@ -140,12 +137,20 @@ If a test file targets an internal module, one that isn't part of the public API
 
 ### R5. Assert the error class, reason, and message
 
-When testing that a method throws, assert the error's class plus its `reason` when the class takes one, or plus its message when it doesn't. Asserting all three is better, but either pair is enough. Bare `.toThrow()` doesn't verify the right error was thrown, and a message alone doesn't catch the wrong class or reason, which are what callers handle.
+When testing that a method throws, assert the error's class plus its `reason` when the class takes one, or plus its message when it doesn't. Asserting all three is better, but either pair is enough.
+
+R5 is Required in three cases:
+- a bare `toThrow()` or `rejects.toThrow()` with no class or message: it passes for any error;
+- an expected message that is a dependency's raw message: it locks an unmapped error in place;
+- a missing `reason` for a class that takes one: the reason is what callers handle.
+
+Other forms are Style. `toThrow(new XError(ownMessage))` with the module's own message, for a class that takes no `reason`, is the WDK convention: Jest compares only the message, so it doesn't check the class, but a wrong class with the module's own message is unlikely.
 
 **Violation:**
 ```javascript
-await expect(account.send(opts)).rejects.toThrow()
-await expect(account.send(opts)).rejects.toThrow('Insufficient balance')   // message only
+await expect(account.send(opts)).rejects.toThrow()                            // bare
+await expect(manager.getAccountByPath('x')).rejects.toThrow('invalid path component')   // dependency message
+await expect(account.send(opts)).rejects.toThrow(TransactionError)             // no reason
 ```
 
 **Correct:**
@@ -242,7 +247,7 @@ When a method accepts optional parameters (`limit`, `offset`, `direction`, `conf
 
 Configuration that a constructor must reject, such as a missing or invalid required field, is part of its contract: a test that passes it and asserts the `ValueError` stays, even when the config type excludes it.
 
-Coverage stops at the documented contract. Do not test inputs the method's contract disallows or that the parameter types already exclude (e.g., `null` where the parameter is typed as a string) — the code doesn't guard against them, so the tests don't either. Flag such tests for removal. Inputs whose rejection IS part of the documented contract (a `@throws` condition, e.g. an empty or blank string where the doc says it throws) still require tests — only inputs excluded by the parameter types or disallowed by the contract are off-limits. An inherited `@throws` whose condition the implementation can never trigger must not exist: flag the tag for removal instead of asking for a test. Tests that pass a combination of individually valid arguments that the contract rejects, such as two mutually exclusive options both set, and assert the declared error stay, even when a union type excludes the combination.
+Coverage stops at the documented contract. Do not test inputs the method's contract disallows or that the parameter types already exclude (e.g., `null` where the parameter is typed as a string) — the code doesn't guard against them, so the tests don't either. Flag such tests for removal, unless they assert key wiping or the constructor's `ValueError`. Those stay; if the thrown class is wrong, the fix is the class, not removing the test. Inputs whose rejection IS part of the documented contract (a `@throws` condition, e.g. an empty or blank string where the doc says it throws) still require tests — only inputs excluded by the parameter types or disallowed by the contract are off-limits. An inherited `@throws` whose condition the implementation can never trigger must not exist: flag the tag for removal instead of asking for a test. Tests that pass a combination of individually valid arguments that the contract rejects, such as two mutually exclusive options both set, and assert the declared error stay, even when a union type excludes the combination.
 
 **Violation:**
 ```javascript
@@ -256,9 +261,7 @@ test('should throw when the signer name is not a string', () => {
 ## Test Data Conventions
 
 ### Naming
-- **Stub return values** (data returned by mocks): `DUMMY_` prefix + `SCREAMING_CASE` — `DUMMY_BALANCE`, `DUMMY_TX_HASH`, `DUMMY_BALANCE_MAP`.
-- **Input parameters / options** (data passed to the method under test): no prefix, `SCREAMING_CASE` — `OPTIONS`, `TRANSACTION`.
-- **Placeholder strings in values**: `dummy-` prefix (not `mock-`) — `'https://dummy-provider.url/'`.
+Test data constants use `SCREAMING_CASE` — `OPTIONS`, `TRANSACTION`.
 
 ### Realism
 Test fixtures must use realistic values that match actual SDK types. Property names must match the real type definitions.
@@ -281,8 +284,8 @@ const SEED = 'cook voyage document eight skate token alien guide drink uncle ter
 ## Test Structure Conventions
 
 ### Lifecycle hooks
-- `beforeAll` — expensive shared setup only (heavy initialization). Integration test infrastructure, such as a local node, starts from the jest setup script instead.
-- `beforeEach` — per-test state (account creation, blockchain state reset, mock configuration).
+- `beforeAll` — expensive shared setup only (heavy initialization).
+- `beforeEach` — per-test state (account creation, mock configuration).
 - `afterEach` — cleanup (`dispose`, `clearMocks` if needed).
 - `afterAll` — teardown of what `beforeAll` set up.
 
@@ -301,7 +304,7 @@ jest.unstable_mockModule('tronweb', () => ({
 }))
 
 test('should return balance', async () => {
-  getBalanceMock.mockResolvedValue(DUMMY_BALANCE)
+  getBalanceMock.mockResolvedValue(BALANCE)
   // ...
 })
 ```
@@ -338,16 +341,14 @@ A component that doesn't interact with external services may be replaced by a te
 - Integration tests must be atomic: one scenario per test.
 - Commit precompiled contract artifacts (`tests/artifacts/*.json`) — never compile contracts at test time.
 - Prefer node tooling that minimizes custom config (hardhat-equivalents like tronbox/TRE, `solana-test-validator`) over hand-configured docker nodes.
-- Start test infrastructure programmatically from a jest setup script — not via npm-script orchestration (`concurrently -k ... 'npm run rpc' 'jest ...'`).
-- Do environment prep (e.g., funding test accounts on a fork or testnet) in the shared setup helper, not in per-file `beforeAll` hooks.
 
 ### Structure
 - Each integration test implements a complete scenario in its own `test()` block.
 - Use `beforeEach`/`afterEach` for per-test setup/teardown, not `beforeAll` for per-test state.
-- On a fork, reset blockchain state between tests with `hardhat_reset` or equivalent. On a testnet or mainnet, where state can't be reset, keep each test independent without a reset, e.g., with fresh accounts funded by the faucet, or on mainnet from the test wallet.
 - Don't split a single scenario into multiple sequential tests that share state.
 
 ### Verification
+- Required: each write in the main flow asserts the returned `fee` against the fee read from the chain, and its on-chain effect, such as a balance change or a Transfer event. A write that checks only its hash or status can hide a wrong fee or a wrong amount.
 - Use the test network's node or provider (the local fork, the testnet, or mainnet) to independently verify transaction effects (Transfer events, balance changes, block inclusion).
 - Assert all fields: `hash`, `fee`, `value`, `to`, `status`.
 - Use exact fee assertions — fetch the actual fee from the chain and compare.
@@ -359,12 +360,12 @@ A component that doesn't interact with external services may be replaced by a te
 
 1. **Assertions** — flag `typeof`, `toBeDefined`, `toBeGreaterThan`, `toMatch`, `expect.any()` where the concrete value can be determined, or missing `toHaveBeenCalledWith` arguments. `toBeUndefined()`, `toBeInstanceOf(ErrorClass)` on a thrown error, and the other R1 exceptions are acceptable; a request asserted once per code path isn't missing in the other tests of that path.
 2. **Mock boundaries** — only external-facing methods mocked; pure functions use real implementations.
-3. **Test isolation** — each test exercises one method and never feeds a SUT output into the method under test, and duplicate tests / subsumed assertions are removed; hooks hold only setup shared by every test in the suite, and never compute expected values with the SUT; state reset per-test (on a testnet or mainnet, tests independent without a reset).
-4. **Public components only** — no tests of internals; no access to `_`-prefixed members of the code under test, private or protected (test doubles may implement third-party hooks such as `_send`), even to check internal state such as disposal.
-5. **Errors** — every rejection asserts the error class plus its `reason` when the class takes one, or plus its message when it doesn't.
+3. **Test isolation** — each test exercises one method and never feeds a SUT output into the method under test, and duplicate tests / subsumed assertions are removed; hooks hold only setup shared by every test in the suite, and never compute expected values with the SUT.
+4. **Public components only** — no tests of internals; no calls or reads of `_`-prefixed members of the code under test, private or protected (test doubles may implement third-party hooks such as `_send`), even to check internal state such as disposal.
+5. **Errors** — no bare `toThrow()` or `rejects.toThrow()`, no expected message taken from a dependency, and no missing `reason` for a class that takes one (Required); other rejections that don't assert the class plus its `reason` or message, such as `toThrow(new XError(ownMessage))` for a class that takes no `reason`, are Style.
 6. **Return-value coverage** — every relevant field on returned objects is asserted by at least one whole-object `toEqual` per code path.
 7. **Equality** — `toBe` for primitives, `toEqual` only for deep objects/arrays.
-8. **Coverage** — every new public method has tests; parameter variants and edge cases covered, but nothing beyond the documented contract.
-9. **Test data** — `DUMMY_`/`SCREAMING_CASE` naming, `dummy-` (not `mock-`) for placeholder strings, realistic SDK-shaped fixtures, real BIP-39 seed phrases.
+8. **Coverage** — every new public method has tests; parameter variants and edge cases covered, but nothing beyond the documented contract, except tests of type-excluded input that assert key wiping or the constructor's `ValueError`.
+9. **Test data** — `SCREAMING_CASE` constants, realistic SDK-shaped fixtures, real BIP-39 seed phrases.
 10. **Structure** — `tests/` directory, lifecycle hooks used correctly, constants scoped to where they're used, top-level mock refs configured per-test or in a hook shared by the whole suite, no global-mock teardown, dummy classes (not factories) as doubles, and only for interfaces and abstract classes.
-11. **Integration** — local fork at a known block or a local dev chain (an automated testnet when neither is possible, and an opt-in mainnet run with the smallest practical amounts only when no testnet can run the flow, or in its place a latest-block mainnet fork with an impersonated funded address), committed artifacts, infra started from jest setup, one scenario per test, independent on-chain verification, all fields asserted, distinct external recipient address.
+11. **Integration** — local fork at a known block or a local dev chain (an automated testnet when neither is possible, and an opt-in mainnet run with the smallest practical amounts only when no testnet can run the flow, or in its place a latest-block mainnet fork with an impersonated funded address), committed artifacts, one scenario per test, each main-flow write asserting the returned fee and its on-chain effect (Required), independent on-chain verification, all fields asserted, distinct external recipient address.
