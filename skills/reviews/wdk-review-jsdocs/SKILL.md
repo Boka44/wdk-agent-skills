@@ -408,7 +408,9 @@ Document errors with `@throws`, stating the condition each one is thrown under. 
 
 An error that carries a `reason` (e.g., `TransactionError`) covers one condition, the operation failing, and its `reason` tells the cases apart: one tag such as `@throws {TransactionError} If the transaction fails with an error.` is correct. Don't split it per reason.
 
-This rule applies to the tags a module writes itself. A tag copied from the parent on an override keeps the parent's wording, even when it names more than one trigger, such as `@throws {DisposalError} If the wallet manager or the given signer has been disposed.` Don't flag it. If the override can throw it for only some of those triggers, narrow the wording to them. A copied `MaximumFeeExceededError` tag still says the error is thrown only when a fee cap is set.
+Each tag names the most specific error class the method throws for its condition. When the module defines a sub-class of a declared error, such as `ZerionApiError extends ProviderError`, the conditions that throw the sub-class name it, and the parent class keeps a tag only for the conditions that throw the parent itself: `@throws {ZerionApiError} If the Zerion API fails.` and `@throws {ProviderError} If the account's provider fails.` This covers the module's own error classes; WDK's sub-classes of a parent's declared error don't need their own tag.
+
+The one-tag-per-condition rule applies to the tags a module writes itself. A tag copied from the parent on an override keeps the parent's wording, even when it names more than one trigger, such as `@throws {DisposalError} If the wallet manager or the given signer has been disposed.` Don't flag it. If the override can throw it for only some of those triggers, narrow the wording to them. A copied `MaximumFeeExceededError` tag still says the error is thrown only when a fee cap is set.
 
 ```javascript
 @throws {NoSuchElementError} If no signer exists with that name or the signer doesn't support derivation.   // wrong — merged
@@ -781,5 +783,5 @@ If methods no longer accept a type, marking the old type `@deprecated` doesn't a
 4. **Inheritance** — overrides have full JSDoc; `@implements` vs `@extends`; `@abstract`/`@interface`.
 5. **Imports** — `@typedef {import(...)}` not runtime imports; short aliases not inline paths; no unused imports.
 6. **Type annotations** — canonical type syntax; precision ladder; SDK types preferred; unions for mutually exclusive options; typedef for structured returns; typedef for inline `@type` on properties; `undefined` vs `null`, and lookups that find nothing throw; `Pick<Config>` not `Partial<Config>`; flexible numeric/chain-id inputs; brackets vs `| undefined` on positional params.
-7. **Completeness** — meaningful, behaviorally accurate descriptions on every documented field; concise, purposeful descriptions; `| null` when applicable; one `@throws` per condition; `@see` for docs; `.d.ts` types match runtime types; no `@deprecated` masking a breaking change.
+7. **Completeness** — meaningful, behaviorally accurate descriptions on every documented field; concise, purposeful descriptions; `| null` when applicable; one `@throws` per condition, naming the module's own error sub-class where it's thrown; `@see` for docs; `.d.ts` types match runtime types; no `@deprecated` masking a breaking change.
 8. **Naming** — no impl-detail prefixes; SDK-aligned casing; overload-specific param names.
