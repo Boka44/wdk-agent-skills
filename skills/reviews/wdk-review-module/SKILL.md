@@ -64,11 +64,11 @@ A claim in a README is not evidence that the code does it. Do not use real funds
 
 - **M14. Name.** `name`, with or without an `@scope/` prefix, matches what the CLI generates: `wdk-wallet-<chain>[-<variant>]`, `wdk-protocol-<swap|bridge|lending>-<name>-<chain>`, or `wdk-protocol-<fiat|swidge|sda>-<name>`. `npm view @tetherto/<name without scope> version` returns 404, because official package names are reserved, unless the module is that `@tetherto` package. If the package is already published, `npm view <name> maintainers` lists the maintainers for the user to confirm. If `package.json` has `"private": true`, note that it blocks publishing.
 - **M15. Scaffold leftovers.** `find . -path ./node_modules -prune -o -name '*{{*' -print` finds nothing. A match means the project was generated on Windows by `create-wdk-module` 1.0.0-beta.4 or earlier; regenerate it on macOS or Linux, or with a release newer than 1.0.0-beta.4. `grep -rnIE "TODO|FIXME" --exclude-dir=node_modules --exclude-dir=.git .` finds nothing. The scaffold leaves `TODO` markers in `src/`, `tests/`, and `SECURITY.md`, and each one must be resolved and removed. List every match.
-- **M16. Lint and types.** `npm run lint` passes; note what the lint configuration leaves out. The declarations match the code. Run the build the release workflow runs before publishing, then pass when this prints nothing:
+- **M16. Lint and types.** `npm run lint` passes; note what the lint configuration leaves out. The published declarations match the code and keep their documentation. In a JavaScript module (JSDoc-typed `.js`), they're edited by hand: don't run `npm run build:types` or any script that regenerates `types/`, and if `prepack`, the release workflow or another publish step regenerates `types/`, fail (major), because what ships isn't what was reviewed. The command below packs with `--ignore-scripts`, so it checks the committed declarations. In a TypeScript module, `tsc` emits the declarations from the source: run the build the release workflow runs, drop `--ignore-scripts` from the command, and check that the public declarations keep their doc comments. Pass when the command prints nothing:
 
   ```bash
   DIR="$(mktemp -d)"; NAME="$(node -p 'require("./package.json").name')"
-  TARBALL="$DIR/$(npm pack --silent --pack-destination "$DIR")"
+  TARBALL="$DIR/$(npm pack --ignore-scripts --silent --pack-destination "$DIR")"
   tar -tzf "$TARBALL" | sed 's|^package/||' > "$DIR/files"
   node -e 'const f = new Set(require("fs").readFileSync(process.argv[1], "utf8").split("\n")), p = require("./package.json"), w = v => typeof v === "string" ? [v] : Object.values(v ?? {}).flatMap(w), c = s => s.replace(/^\.\//, ""), t = c(p.types ?? "")
   for (const s of [p.main, p.types, ...w(p.exports)].filter(Boolean).map(c)) if (!f.has(s) && !(s === t && f.has(s.replace(/\/$/, "") + "/index.d.ts"))) console.log("missing:", s)' "$DIR/files"
@@ -77,7 +77,7 @@ A claim in a README is not evidence that the code does it. Do not use real funds
 
   `missing:` is a file named in `main`, `types`, or `exports` that the tarball lacks; only the top-level `types` may name a folder, whose `index.d.ts` must ship. A missing declarations file is a critical fail. The remaining lines are type errors in this package's shipped declarations; errors inside other packages are a note, not a fail.
 - **M17. Dependencies.** Every entry in `dependencies` is imported and used by `src/`, `types/`, `index.js`, or `bare.js`, directly or as a target in an import map such as `imports.json`. Nothing they import is only in `devDependencies`.
-- **M18. Packed install.** Pass when the install succeeds and the last command prints exactly one version:
+- **M18. Packed install.** Pass when the install succeeds and the last command prints exactly one version. In a JavaScript module, add `--ignore-scripts` to `npm pack`, as in M16, so a `prepack` can't rewrite the committed `types/`:
 
   ```bash
   DIR="$(mktemp -d)"

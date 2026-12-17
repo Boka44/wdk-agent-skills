@@ -1,6 +1,6 @@
 ---
 name: wdk-review-dts
-description: Review and maintain WDK .d.ts type definitions (hand edits preferred, exports, internal exclusion, interface/abstract declarations).
+description: Review and maintain WDK .d.ts type definitions (manual updates for JavaScript modules, documented declarations, exports, internal exclusion, interface/abstract declarations, no build:types).
 user-invocable: true
 argument-hint: "[project types/ directory or root]"
 ---
@@ -11,12 +11,12 @@ You are reviewing the `.d.ts` type definitions of a WDK module. Apply the rules 
 
 Rules are **Required** or **Style**.
 
-- **Required:** TD2, TD3, TD4, TD5, TD6 (declarations reachable through the package's `exports`), TD7, TD8, TD9. Report each violation with:
+- **Required:** TD1, TD2, TD3, TD4, TD5, TD6 (declarations reachable through the package's `exports`), TD7, TD8, TD9. Report each violation with:
   1. **Rule violated** (e.g., TD1)
   2. **File and line**
   3. **What goes wrong**: the effect on a caller, on a maintainer reading the docs or types, or on test reliability
   4. **Suggested fix** with corrected code
-- **Style:** TD1, and TD6 for declaration files nothing exports. Report only one line per rule with its count, unless the user asks for the list. Style findings never fail a review.
+- **Style:** TD6 for declaration files nothing exports. Report only one line per rule with its count, unless the user asks for the list. Style findings never fail a review.
 
 Report a finding only if you can state what goes wrong. Mark each Required finding **critical** (callers break, or funds or a transaction can be lost), **major** (a contract or guide requirement isn't met, including extra fees), or **minor** (documentation, test quality, or hygiene). Count a finding once per rule and failure mode, with the number of sites in parentheses, and list the sites. A finding already reported under another skill or a `wdk-review-module` M item is reported once; the others say "same cause as …". If the only effect is that the code differs from the rule's wording, it is not a finding.
 
@@ -26,15 +26,19 @@ Group findings by file. After all files are reviewed, give the count of Required
 
 ## Type Definition Conventions
 
-### TD1. Prefer hand-editing `.d.ts` files over regenerating them
+### TD1. JavaScript modules: update `.d.ts` files by hand — never run `npm run build:types`
 
-After changing public JSDoc, hand-edit the affected `.d.ts` files and commit them with the source, touching only the declarations that changed; `npm run build:types` rewrites unrelated declarations. This is recommended, not required: don't flag a module whose release build generates its declarations.
+In a JavaScript module (JSDoc-typed `.js` source), after changing public JSDoc, **do not** run `npm run build:types` (`tsc`), or any script that regenerates `types/`, while writing or reviewing code. Hand-edit the affected `.d.ts` files, touching only the declarations that changed, and commit them with the source, so every change to the shipped types is reviewed in the same PR. `build:types` rewrites unrelated declarations.
+
+A JavaScript module whose `prepack`, release workflow, or other publish step regenerates `types/` ships declarations nobody reviewed: flag it (major).
+
+In a TypeScript module, `tsc` emits the declarations from the reviewed `.ts` source during the build; that is expected. The emitted declarations keep their documentation (`removeComments` is off, so every public declaration carries its doc comment), and nobody edits them by hand after the build. Review the doc comments in the `.ts` source with the same rules as JSDoc. A TypeScript module whose published declarations lose their doc comments fails (major).
 
 ---
 
 ### TD2. Update `types/index.d.ts` when adding new public types
 
-Every new `@typedef` that's part of the public API must appear in `types/index.d.ts`. Add the corresponding declaration, unless the release build generates it.
+Every new `@typedef` that's part of the public API must appear in `types/index.d.ts`. Add the corresponding declaration by hand in a JavaScript module; in a TypeScript module, export the type from the source.
 
 ---
 
@@ -64,7 +68,7 @@ Every error class declared in the `@throws` tags of the module's public API must
 
 ### TD6. Exclude internal types from `types/` folder
 
-Types for internal modules — modules that aren't part of the public API, such as those prefixed with `_` or inside `src/internal/` — must not appear in the public `types/` folder. Flag only declarations that a caller can reach through the package's `exports`; a declaration file nothing exports is dead weight, not a leak, so count it under Style. Mark them `@internal` in JSDoc and never write declarations for them.
+Types for internal modules — modules that aren't part of the public API, such as those prefixed with `_` or inside `src/internal/` — must not appear in the public `types/` folder. Flag only declarations that a caller can reach through the package's `exports`; a declaration file nothing exports is dead weight, not a leak, so count it under Style. Mark them `@internal` in JSDoc and never write declarations for them. In a TypeScript module, set `stripInternal` or keep internal files out of the exported declaration paths.
 
 A component that the public API references is part of the public API, so it can't be internal. If a public or protected definition references an internal component, flag it: either make the component public (move it out of `src/internal/`, drop its `_` prefix), document it, and export it, or stop referencing it from the public API.
 
@@ -91,14 +95,14 @@ JSDoc `@abstract` classes must be declared as `abstract class` in `.d.ts`.
 
 ### TD9. Declarations match the code
 
-Every declaration in `types/` matches the current source: no member, type or alias the source has removed or changed, and nothing the source adds left out. Unless the release build generates them, update the affected `.d.ts` files with each change to JSDoc or type annotations, review follow-ups included. A stale declaration gives callers wrong types and can hide a conflict with a subclass.
+Every declaration in `types/` (in a TypeScript module, the `tsc` declaration output) matches the current source: no member, type or alias the source has removed or changed, and nothing the source adds left out. In a JavaScript module, update the affected `.d.ts` files by hand with each change to JSDoc or type annotations, review follow-ups included. In a TypeScript module, the build emits them from the source. A stale declaration gives callers wrong types and can hide a conflict with a subclass.
 
 ---
 
 ## Review Workflow
 
-1. **Declarations match the code** — every declaration in `types/` matches the current source and, unless the release build generates them, is committed with it (Required); hand edits that touch only the changed declarations are preferred over regenerating (Style).
+1. **Declarations match the code** — every published declaration matches the current source and keeps its documentation. JavaScript modules: edited by hand and committed with the source; `npm run build:types` is never run, and no publish step regenerates `types/`. TypeScript modules: emitted by `tsc` from the source with comments kept (Required).
 2. **Public API exported** — every new public `@typedef` appears in `types/index.d.ts`; every component of the public API, including every component its definitions reference transitively, is exported from `index.js`; parent-module types are re-exported from child modules; and every error class declared in the `@throws` of the public API, own or from another WDK package, is exported from both `index.js` and `types/`.
 3. **Internal types excluded** — types for internal modules (not part of the public API, e.g., prefixed with `_` or inside `src/internal/`) must never appear in the public `types/` folder where a caller can reach them through `exports` (unreachable declaration files count under Style); mark them `@internal` and never write declarations for them; no public or protected definition references an internal component.
 4. **Interface / abstract declarations** — confirm `@interface` classes are declared as `interface` (not `class`, unless the runtime class extends a WDK interface that `@tetherto/wdk-wallet` declares as `class`) and `@abstract` classes as `abstract class` in the `.d.ts`.
-5. **Diff and audit** — diff the `types/` folder against its previous state and review every edit for correctness; treat every removed declaration as a possible public-API regression until you have confirmed the removal is intentional.
+5. **Diff and audit** — diff the `types/` folder against its previous state (TypeScript: diff the `tsc` declaration output of the base and head builds) and review every edit for correctness; treat every removed declaration as a possible public-API regression until you have confirmed the removal is intentional.

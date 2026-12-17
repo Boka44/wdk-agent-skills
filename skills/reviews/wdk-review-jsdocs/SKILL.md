@@ -9,6 +9,8 @@ argument-hint: "[file or directory path to source files]"
 
 Review the source files at the provided path (or the current project's `src/` directory if none given). Apply all rules below.
 
+In a `.ts` source, apply the description and tag rules (R1, R8, R17, R28, R32) to the doc comments, and read the type rules (R2, R10–R13, R16, R26, R34) against the TypeScript signatures, not against `{…}` types in tags. The `abstract` and `interface` keywords meet R19.
+
 Rules are **Required** or **Style**.
 
 - **Required:** R1 (a public member or exported class with no JSDoc block at all), R8 (inherited `@throws` and `@overload` blocks), R13 (public signatures only), R16, R17 (every error a method can throw is documented, including the module's own sub-classes), R19, R23, R26 (public and protected API only), R28 (an exported typedef field with no description), R35. Report each violation with:
